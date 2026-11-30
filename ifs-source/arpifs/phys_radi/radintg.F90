@@ -1695,7 +1695,7 @@ DO JRL=1,RADGRID%NGPTOT,NRPROMA
   ELSE
     ! Use the modular radiation scheme "ecRad"
     CALL RADIATION_SCHEME &
-     & (YDMODEL, 1, IL, NRPROMA, KLEV, IB, IRADAER, &               ! IB required to read stratosospheric aerosols
+     & (YDMODEL, 1, IL, NRPROMA, KLEV, IRADAER, &
      &  ZRII0, &
      &  ZRGP(1,IAMU0,IB), ZRGP(1,ITS,IB),   ZRGP(1,IALD,IB), ZRGP(1,IALP,IB), &
      &  ZRGP(1,IEMISS,IB), &
@@ -1727,11 +1727,6 @@ DO JRL=1,RADGRID%NGPTOT,NRPROMA
 
 ENDDO
 !$OMP END PARALLEL DO
-
-! Reset the strat aero remap flag: remapping was done in RADIATION_SCHEME if
-! needed and does not need to be done until new data are read.
-! Reset here after ALL blocks have been processed to avoid race condition.
-YDERAD%LSTRATAERO_UPDATED = .FALSE.
 
 CALL GSTATS(1210,1)
 

@@ -159,6 +159,7 @@ USE GMV_SUBS_MOD
 USE CONSERVE
 USE YOMJBECV      , ONLY : YRECV5
 USE YOMJBPAR1DECV , ONLY : GET_VALUE_FROM_ECV
+USE MO_HAM_CMIP_STRATO_AERO, ONLY : CMIP_STRATO_AERO_INIT
 !      ----------------------------------------------------------------
 
 IMPLICIT NONE
@@ -513,6 +514,9 @@ IF (NAERO > 0 .AND. NCONF /= 131 ) THEN
       ! therefore we also have to initialize TM5-M7
       CALL TM5M7_INIT(YDGEOMETRY, YDMODEL%YRML_CHEM, YGFL, YDMODEL%YRML_PHY_RAD%YRERAD)
       CALL HAMM7_INIT(YGFL, YDRIP, YDMODEL%YRML_CHEM%YRCHEM%CHEM_SCHEME) !requires stuff which is defined in TM5M7_INIT
+      ! CMIP6/7 stratospheric aerosols, initialised together with the HAM-M7 optics
+      ! (does nothing if LCMIP_STRATAER_CMIP6/7 are false)
+      CALL CMIP_STRATO_AERO_INIT(YDMODEL, YDDIM%NPROMA, YDDIM%NGPBLKS, YDDIMV%NFLEVG)
 
    CASE DEFAULT     
       ! Option not implemented

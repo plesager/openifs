@@ -188,6 +188,8 @@ USE MO_HAM_WETDEP,           ONLY: ham_conv_lfraq_so2
 USE MO_HAMMOZ_SEDIMENTATION, ONLY: sedi_interface   ! sedimentation interface call
 USE MO_HAMMOZ_DRYDEP,        ONLY: drydep_interface, ustarmin ! dry deposition interface call
 USE MO_HAM_RAD,              ONLY: ham_rad,ham_rad_cache_cleanup,ham_rad_cache
+USE MO_HAM_CMIP_STRATO_AERO, ONLY: LCMIP_STRATAER_CMIP6, LCMIP_STRATAER_CMIP7, & ! CMIP6/7 stratospheric aerosols
+                                 & CMIP_STRATO_AERO_OPTICS
 
 USE YOE_AER_ACTIV,           ONLY: AER_ACTIV ! M&N activation scheme
 
@@ -1743,6 +1745,16 @@ CASE (1)
  
  CALL GSTATS(2506,1)
 ENDIF  ! It's a time step when radiation is called
+
+!*         6.1.1    CMIP6/7 stratospheric aerosols
+!                   ------------------------------
+! Same condition as HAM_RAD: replace the M7 optical properties above the
+! tropopause by the CMIP stratospheric aerosol optical properties.
+IF (LLOPTSTEP .AND. NAEROOPT == 2 .AND. (LCMIP_STRATAER_CMIP6 .OR. LCMIP_STRATAER_CMIP7)) THEN
+  CALL CMIP_STRATO_AERO_OPTICS(YDMODEL, KIDIA, KFDIA, KLON, KLEV, IBLK,  &
+       &                       PRS1, PRSF1, PTP, PTHP, PGELAM, PGEMU,     &
+       &                       PAER_TAU, PAER_SSA, PAER_ASYM, PAER_TAU_LW)
+ENDIF
 
 !*         6.2      Vertically integrated optical properties
 !                   ----------------------------------------

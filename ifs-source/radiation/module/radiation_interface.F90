@@ -194,7 +194,7 @@ contains
   ! to reverse the order for the computation and then reverse the
   ! order of the output fluxes to match the inputs.
   subroutine radiation(ncol, nlev, istartcol, iendcol, config, &
-       &  single_level, thermodynamics, gas, cloud, aerosol, strat_aerosol, flux)
+       &  single_level, thermodynamics, gas, cloud, aerosol, flux)
 
     use parkind1,                 only : jprb
     use yomhook,  only           : lhook, dr_hook, jphook
@@ -244,7 +244,7 @@ contains
     type(thermodynamics_type),intent(in)   :: thermodynamics
     type(gas_type),           intent(in)   :: gas
     type(cloud_type),         intent(inout):: cloud
-    type(aerosol_type),       intent(in)   :: aerosol,strat_aerosol
+    type(aerosol_type),       intent(in)   :: aerosol
     ! Output
     type(flux_type),          intent(inout):: flux
 
@@ -311,7 +311,7 @@ contains
       ! call the radiation scheme and then reverses the returned
       ! fluxes
       call radiation_reverse(ncol, nlev, istartcol, iendcol, config, &
-           &  single_level, thermodynamics, gas, cloud, aerosol, strat_aerosol, flux)
+           &  single_level, thermodynamics, gas, cloud, aerosol, flux)
     else
 
       ! Input arrays arranged in order of increasing pressure /
@@ -388,9 +388,10 @@ contains
                &  od_lw, ssa_lw, g_lw, od_sw, ssa_sw, g_sw)
 
           ! optical properties from aerosol model if provided
-          call add_aerosol_aod_ssa_asym(ncol,nlev,istartcol,iendcol, &
-               &  config, strat_aerosol, &
-               &  od_lw, ssa_lw, g_lw, od_sw, ssa_sw, g_sw)
+          !call add_aerosol_aod_ssa_asym(ncol,nlev,istartcol,iendcol, &
+          !     &  config, aerosol, &
+          !     &  od_lw, ssa_lw, g_lw, od_sw, ssa_sw, g_sw)
+
         end if
       else
         g_sw = 0.0_jprb
@@ -516,7 +517,7 @@ contains
   ! subroutine calls, and is called by "radiation", it must be in this
   ! module to avoid circular dependencies.
   subroutine radiation_reverse(ncol, nlev, istartcol, iendcol, config, &
-       &  single_level, thermodynamics, gas, cloud, aerosol, strat_aerosol, flux)
+       &  single_level, thermodynamics, gas, cloud, aerosol, flux)
  
     use parkind1, only : jprb
 
@@ -538,7 +539,7 @@ contains
     type(thermodynamics_type),intent(in) :: thermodynamics
     type(gas_type),           intent(in) :: gas
     type(cloud_type),         intent(in) :: cloud
-    type(aerosol_type),       intent(in) :: aerosol, strat_aerosol
+    type(aerosol_type),       intent(in) :: aerosol
     ! Output
     type(flux_type),          intent(inout):: flux
 
@@ -546,11 +547,11 @@ contains
     type(thermodynamics_type) :: thermodynamics_rev
     type(gas_type)            :: gas_rev
     type(cloud_type)          :: cloud_rev
-    type(aerosol_type)        :: aerosol_rev, strat_aerosol_rev
+    type(aerosol_type)        :: aerosol_rev
     type(flux_type)           :: flux_rev
 
     ! Start and end levels for aerosol data
-    integer :: istartlev, iendlev, istartlev_strat, iendlev_strat
+    integer :: istartlev, iendlev
 
     if (config%iverbose >= 2) then
       write(nulout,'(a)') 'Reversing arrays to be in order of increasing pressure'
@@ -570,11 +571,6 @@ contains
       istartlev = nlev + 1 - aerosol%iendlev
       iendlev   = nlev + 1 - aerosol%istartlev
       call aerosol_rev%allocate_direct(config, ncol, istartlev, iendlev)
-    end if
-    if (strat_aerosol%is_direct) then
-      istartlev_strat = nlev + 1 - strat_aerosol%iendlev
-      iendlev_strat   = nlev + 1 - strat_aerosol%istartlev
-      call strat_aerosol_rev%allocate_direct(config, ncol, istartlev_strat, iendlev_strat)
     end if
 
     ! Fill reversed thermodynamic arrays
@@ -646,37 +642,10 @@ contains
            &  = aerosol%g_lw(:,aerosol%iendlev:aerosol%istartlev:-1,:)
     end if
 
-    ! Direct stratospheric aerosol optics
-    if (allocated(strat_aerosol%od_sw)) then
-      strat_aerosol_rev%od_sw(:,istartlev_strat:iendlev_strat,:) &
-           &  = strat_aerosol%od_sw(:,strat_aerosol%iendlev:strat_aerosol%istartlev:-1,:)
-    end if
-    if (allocated(strat_aerosol%ssa_sw)) then
-      strat_aerosol_rev%ssa_sw(:,istartlev_strat:iendlev_strat,:) &
-           &  = strat_aerosol%ssa_sw(:,strat_aerosol%iendlev:strat_aerosol%istartlev:-1,:)
-    end if
-    if (allocated(strat_aerosol%g_sw)) then
-      strat_aerosol_rev%g_sw(:,istartlev_strat:iendlev_strat,:) &
-           &  = strat_aerosol%g_sw(:,strat_aerosol%iendlev:strat_aerosol%istartlev:-1,:)
-    end if
-
-    if (allocated(strat_aerosol%od_lw)) then
-      strat_aerosol_rev%od_lw(:,istartlev_strat:iendlev_strat,:) &
-           &  = strat_aerosol%od_lw(:,strat_aerosol%iendlev:strat_aerosol%istartlev:-1,:)
-    end if
-    if (allocated(strat_aerosol%ssa_lw)) then
-      strat_aerosol_rev%ssa_lw(:,istartlev_strat:iendlev_strat,:) &
-           &  = strat_aerosol%ssa_lw(:,strat_aerosol%iendlev:strat_aerosol%istartlev:-1,:)
-    end if
-    if (allocated(strat_aerosol%g_lw)) then
-      strat_aerosol_rev%g_lw(:,istartlev_strat:iendlev_strat,:) &
-           &  = strat_aerosol%g_lw(:,strat_aerosol%iendlev:strat_aerosol%istartlev:-1,:)
-    end if
-
     ! Run radiation scheme on reversed profiles
     call radiation(ncol, nlev,istartcol,iendcol, &
          &  config, single_level, thermodynamics_rev, gas_rev, &
-         &  cloud_rev, aerosol_rev, strat_aerosol_rev, flux_rev)
+         &  cloud_rev, aerosol_rev, flux_rev)
 
     ! Reorder fluxes
     if (allocated(flux%lw_up)) then
@@ -718,7 +687,7 @@ contains
     call cloud_rev%deallocate
     call flux_rev%deallocate
     call aerosol_rev%deallocate
-    call strat_aerosol_rev%deallocate
+
   end subroutine radiation_reverse
 
 end module radiation_interface
