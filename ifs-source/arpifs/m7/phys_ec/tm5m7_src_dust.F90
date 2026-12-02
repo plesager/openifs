@@ -238,6 +238,8 @@ REAL(KIND=JPRB)    :: ZEPSSNO, ZEPSARE
 REAL(KIND=JPRB)    :: ZREFSPD, ZRADREF, ZREFRAD
 REAL(KIND=JPRB)    :: ZAERDUB
 REAL(KIND=JPRB)    :: RDDUSRC(9)
+! hamm7: upper radius (um) of AER dust bin 3 that DU_CI can represent
+REAL(KIND=JPRB), PARAMETER :: ZRCUT_CI = 5.0_JPRB
 LOGICAL            :: LLDUST(KLON,12), LLPDUSTS(KLON)
 REAL(KIND=JPHOOK)  :: ZHOOK_HANDLE
 LOGICAL            :: TEGEN
@@ -1213,6 +1215,11 @@ RDUSRCP(7,2) = 5.0_JPRB
 RDDUSRC(1)=0.3_JPRB
 RDDUSRC(2)=0.8_JPRB
 RDDUSRC(3)=5.5_JPRB
+! hamm7: AER bin 3 (r = 0.9-20 um) is tuned for AER's fast removal of very large particles.
+! DU_CI (mass median radius 1.75 um, sigma 2) only represents the r < 5 um part, so keep that
+! fraction of the bin mass (dM/dlnr assumed constant): ln(5/0.9)/ln(20/0.9) = 0.553,
+! i.e. 5.5 -> 3.04.
+RDDUSRC(3) = RDDUSRC(3) * LOG(ZRCUT_CI/0.9_JPRB) / LOG(20._JPRB/0.9_JPRB)
 !-- default values are for use of 10-m wind as predictor for SS and DU
 !RFCTDU     = 1.0_JPRB
 !RFCTSS     = 1.0_JPRB  
