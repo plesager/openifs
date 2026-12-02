@@ -263,6 +263,7 @@ USE COUPLING
 USE YOE_PHYS_MWAVE     , ONLY : N_PHYS_MWAVE
 USE TM5_CHEM_MODULE    , ONLY : NCHEM2AER
 USE YOMLUN,              ONLY : NULOUT
+USE MO_RAD_DOUBLECALL,   ONLY : LRAD_DOUBLECALL, RAD_DOUBLECALL_ACCUM
 !     ------------------------------------------------------------------
 
 IMPLICIT NONE
@@ -861,6 +862,11 @@ IF ( LERADI ) THEN
   !*         2.5  RADIATIVE FLUXES AT EVERY TIME-STEP
   CALL RADFLUX_LAYER(YDSURF,YDMODEL,YDSPP_CONFIG,KDIM,PAUX, &
        &             STATE_T0,STATE_TMP,PSURF,SURFL,PRAD, AUXL,FLUX,TENDENCY_LOC,PPERT)
+
+  !*         2.5.1 DOUBLE RADIATION CALL: ACCUMULATE THE FLUXES WITHOUT AEROSOL
+  !*               IN THE EXTRA 2D FIELDS (as the standard radiative fluxes)
+  IF (LRAD_DOUBLECALL) CALL RAD_DOUBLECALL_ACCUM(KDIM%KIDIA, KDIM%KFDIA, KDIM%KBL, &
+       &                                         TSPHY, PRAD%PINCSR, PSURF%PSD_X2)
 
   !* AB: extra variables (4, 3D) to check instantaneous heating rates
   !* 4 new 3D extra variables on model levels need to be set in prepifs

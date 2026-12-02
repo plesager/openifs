@@ -160,6 +160,7 @@ USE MO_HAM_CMIP_STRATO_AERO, ONLY : LCMIP_STRATAER_CMIP6, LCMIP_STRATAER_CMIP7, 
      &                         LCMIP_STRATAER_BCKGD, CCMIP_STRAT_FULL,                &
      &                         CCMIP_STRAT_FULL_CLIM, CMIP_STRATO_AERO_DEFAULTS,      &
      &                         CMIP_STRATO_AERO_CHECK, CMIP_STRATO_AERO_PRINT
+USE MO_RAD_DOUBLECALL , ONLY : LRAD_DOUBLECALL
 USE ND_PARAM          , ONLY : ND_PARAM_SETUP
 !-------------------------------------------------------------------------------
 

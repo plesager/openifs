@@ -174,6 +174,7 @@ USE YOMCT0       , ONLY : NUNDEFLD
 USE YOMCT3       , ONLY : NSTEP
 USE YOMMP0       , ONLY : NPROC, NPRTRV, MYSETV, MYPROC, LSLDEBUG
 USE YOESRTAER    , ONLY : RSRTAUA
+USE MO_RAD_DOUBLECALL, ONLY : LRAD_DOUBLECALL, NDC_RAD, RAD_DOUBLECALL_SETUP, RAD_DOUBLECALL_STORE
 
 !   -------------------------------------------------------------------
 
@@ -375,6 +376,24 @@ INTEGER(KIND=JPIM) :: IMU0,   IAMU0,  IEMISS,  ITS,     ISLM,  IBAS,  ITOP,  &
                     & IHAMAEROAOD,   IHAMAEROSSA,   IHAMAEROASYM, IHAMAEROAODLW
   
 INTEGER(KIND=JPIM) :: IRE_LIQ, IRE_ICE
+
+! Double radiation call (LRAD_DOUBLECALL)
+! IDCALL : index of the TOA and surface net fluxes without aerosol in ZRGP
+! ZDC_ZERO : zero aerosol input of the call without aerosol (shared, read only)
+! ZDC_F* ... : output of the call without aerosol (private, only the TOA and
+!              surface net fluxes are kept)
+INTEGER(KIND=JPIM) :: IDCALL
+REAL(KIND=JPRB), ALLOCATABLE :: ZDC_ZERO(:)
+REAL(KIND=JPRB) :: ZDC_FSW  (YDMODEL%YRML_PHY_RAD%YRERAD%NRPROMA,KLEV+1)
+REAL(KIND=JPRB) :: ZDC_FLW  (YDMODEL%YRML_PHY_RAD%YRERAD%NRPROMA,KLEV+1)
+REAL(KIND=JPRB) :: ZDC_FSWC (YDMODEL%YRML_PHY_RAD%YRERAD%NRPROMA,KLEV+1)
+REAL(KIND=JPRB) :: ZDC_FLWC (YDMODEL%YRML_PHY_RAD%YRERAD%NRPROMA,KLEV+1)
+REAL(KIND=JPRB) :: ZDC_LWDER(YDMODEL%YRML_PHY_RAD%YRERAD%NRPROMA,KLEV+1)
+REAL(KIND=JPRB) :: ZDC_FLWDN(YDMODEL%YRML_PHY_RAD%YRERAD%NRPROMA,YDMODEL%YRML_PHY_RAD%YRERAD%NLWOUT)
+REAL(KIND=JPRB) :: ZDC_SWDIF(YDMODEL%YRML_PHY_RAD%YRERAD%NRPROMA,YDMODEL%YRML_PHY_RAD%YRERAD%NSW)
+REAL(KIND=JPRB) :: ZDC_SWDIR(YDMODEL%YRML_PHY_RAD%YRERAD%NRPROMA,YDMODEL%YRML_PHY_RAD%YRERAD%NSW)
+REAL(KIND=JPRB), DIMENSION(YDMODEL%YRML_PHY_RAD%YRERAD%NRPROMA) :: ZDC_FSWDN, ZDC_FSWDNC, ZDC_FLWDNC, ZDC_FDIR, ZDC_CDIR, &
+ & ZDC_SUDU, ZDC_UVDF, ZDC_PARF, ZDC_PARCF, ZDC_TINCF, ZDC_EMIT
 
 INTEGER(KIND=JPIM) :: IDUMARR(2)
 INTEGER(KIND=JPIM) :: IULTMP
@@ -706,6 +725,7 @@ IFRSO  =INDRAD(INEXT,KLEV+1,.TRUE.)
 ISWFC  =INDRAD(INEXT,KLEV+1,.TRUE.)
 IFRTH  =INDRAD(INEXT,KLEV+1,.TRUE.)
 ILWFC  =INDRAD(INEXT,KLEV+1,.TRUE.)
+IDCALL =INDRAD(INEXT,NDC_RAD,LRAD_DOUBLECALL)
 IAER   =INDRAD(INEXT,6*KLEV,LDIAGFORCING)
 IOZ    =INDRAD(INEXT,KLEV,LDIAGFORCING)
 ICO2   =INDRAD(INEXT,KLEV,LDIAGFORCING)
@@ -1624,8 +1644,22 @@ CALL GSTATS(1209,1)
 
 CALL GSTATS(1210,0)
 
+! Double radiation call: zero aerosol input of the call without aerosol, large
+! enough for all aerosol arguments of RADIATION_SCHEME (shared, read only), and
+! set-up of the storage of the fluxes (first time only)
+IF (LRAD_DOUBLECALL) THEN
+  ALLOCATE(ZDC_ZERO(NRPROMA*KLEV*MAX(16,IRADAER)))
+  ZDC_ZERO(:) = 0.0_JPRB
+  CALL RAD_DOUBLECALL_SETUP(NULOUT, YDGEOMETRY%YRDIM%NPROMA, YDGEOMETRY%YRDIM%NGPBLKS, &
+   & YDMODEL%YRML_PHY_G%YRDPHY%NVXTR2, YDMODEL%YRML_PHY_STOCH%YRSTOPH%LEXTRAFIELDS, &
+   & YDERAD%LUSEPRE2017RAD)
+ENDIF
+
 !$OMP PARALLEL DO SCHEDULE(DYNAMIC,1)&
-!$OMP& PRIVATE(JRL,IBEG,IEND,IL,IB)
+!$OMP& PRIVATE(JRL,IBEG,IEND,IL,IB,&
+!$OMP&   ZDC_FSW,ZDC_FLW,ZDC_FSWC,ZDC_FLWC,ZDC_LWDER,ZDC_FLWDN,ZDC_SWDIF,ZDC_SWDIR,&
+!$OMP&   ZDC_FSWDN,ZDC_FSWDNC,ZDC_FLWDNC,ZDC_FDIR,ZDC_CDIR,ZDC_SUDU,ZDC_UVDF,&
+!$OMP&   ZDC_PARF,ZDC_PARCF,ZDC_TINCF,ZDC_EMIT)
 DO JRL=1,RADGRID%NGPTOT,NRPROMA
 
   IBEG=JRL
@@ -1723,10 +1757,65 @@ DO JRL=1,RADGRID%NGPTOT,NRPROMA
      &  PAEROM7_TAULW=ZRGP(1,IHAMAEROAODLW,IB),  &
      &  PRE_LIQ=ZRGP(1,IRE_LIQ,IB), PRE_ICE=ZRGP(1,IRE_ICE,IB),&
      &  PPERT=ZRGP(1,IPERT,IB), PFSD=ZRGP(1,IFSD,IB) )
+
+    ! Double radiation call: second call with the same input but without
+    ! aerosol, for diagnostics only. The output goes to local arrays; only
+    ! the net fluxes at TOA (level 1) and surface (level KLEV+1) are kept,
+    ! in the output part of ZRGP, so that they are interpolated back to the
+    ! model grid with the other output fields. The fluxes with aerosol are
+    ! those of the first call (standard output fields TSR, TTR, ...).
+    IF (LRAD_DOUBLECALL) THEN
+
+      CALL RADIATION_SCHEME &
+       & (YDMODEL, 1, IL, NRPROMA, KLEV, IRADAER, &
+       &  ZRII0, &
+       &  ZRGP(1,IAMU0,IB), ZRGP(1,ITS,IB),   ZRGP(1,IALD,IB), ZRGP(1,IALP,IB), &
+       &  ZRGP(1,IEMISS,IB), &
+       &  ZRGP(1,ICCNL,IB), ZRGP(1,ICCNO,IB) ,&
+       &  ZRGP(1,IGELAM,IB),ZRGP(1,IGEMU,IB), ZRGP(1,ISLM,IB), &
+       &  ZRGP(1,IPR,IB),   ZRGP(1,ITI,IB), &
+       &  ZRGP(1,IAPRS,IB), ZRGP(1,IHTI,IB), &
+       &  ZRGP(1,IWV,IB),   ZRGP(1,ICO2,IB),  ZRGP(1,ICH4,IB), ZRGP(1,IN2O,IB), &
+       &  ZRGP(1,INO2,IB),  ZRGP(1,IC11,IB),  ZRGP(1,IC12,IB), ZRGP(1,IC22,IB), &
+       &  ZRGP(1,ICL4,IB),  ZRGP(1,IOZ,IB), &
+       &  ZRGP(1,ICLC,IB),  ZRGP(1,ILWA,IB),  ZRGP(1,IIWA,IB), ZRGP(1,IRWA,IB), &
+       &  ZRGP(1,ISWA,IB), &
+       ! No aerosol
+       &  ZDC_ZERO(1), ZDC_ZERO(1), &
+       ! Flux outputs (local)
+       &  ZDC_FSW, ZDC_FLW, ZDC_FSWC, ZDC_FLWC, &
+       &  ZDC_FSWDN, ZDC_FLWDN, &
+       &  ZDC_FSWDNC, ZDC_FLWDNC, &
+       &  ZDC_FDIR, ZDC_CDIR, ZDC_SUDU, &
+       &  ZDC_UVDF, ZDC_PARF, &
+       &  ZDC_PARCF, ZDC_TINCF, &
+       &  ZDC_EMIT, ZDC_LWDER, &
+       &  ZDC_SWDIF, ZDC_SWDIR, &
+       ! OPTIONAL ARGUMENTS, no M7 aerosol
+       &  PAEROM7_TAU=ZDC_ZERO(1), PAEROM7_SSA=ZDC_ZERO(1), PAEROM7_ASYM=ZDC_ZERO(1), &
+       &  PAEROM7_TAULW=ZDC_ZERO(1), &
+       &  PRE_LIQ=ZRGP(1,IRE_LIQ,IB), PRE_ICE=ZRGP(1,IRE_ICE,IB),&
+       &  PPERT=ZRGP(1,IPERT,IB), PFSD=ZRGP(1,IFSD,IB) )
+
+      ! Net fluxes without aerosol at TOA and surface (order as in MO_RAD_DOUBLECALL)
+      ZRGP(1:IL,IDCALL  ,IB) = ZDC_FSW (1:IL,1)        ! TOA net SW
+      ZRGP(1:IL,IDCALL+1,IB) = ZDC_FLW (1:IL,1)        ! TOA net LW
+      ZRGP(1:IL,IDCALL+2,IB) = ZDC_FSWC(1:IL,1)        ! TOA net SW, clear sky
+      ZRGP(1:IL,IDCALL+3,IB) = ZDC_FLWC(1:IL,1)        ! TOA net LW, clear sky
+      ZRGP(1:IL,IDCALL+4,IB) = ZDC_FSW (1:IL,KLEV+1)   ! surface net SW
+      ZRGP(1:IL,IDCALL+5,IB) = ZDC_FLW (1:IL,KLEV+1)   ! surface net LW
+      ZRGP(1:IL,IDCALL+6,IB) = ZDC_FSWC(1:IL,KLEV+1)   ! surface net SW, clear sky
+      ZRGP(1:IL,IDCALL+7,IB) = ZDC_FLWC(1:IL,KLEV+1)   ! surface net LW, clear sky
+
+    ENDIF
    ENDIF
 
 ENDDO
 !$OMP END PARALLEL DO
+
+IF (LRAD_DOUBLECALL) THEN
+  DEALLOCATE(ZDC_ZERO)
+ENDIF
 
 CALL GSTATS(1210,1)
 
@@ -1948,6 +2037,9 @@ IF( NRADRES /= NSMAX )THEN
   ISWFC =ISWFC -IOUTBEG+1
   IFRTH =IFRTH -IOUTBEG+1
   ILWFC =ILWFC -IOUTBEG+1
+  IF (LRAD_DOUBLECALL) THEN
+    IDCALL = IDCALL - IOUTBEG + 1
+  ENDIF
   IF (LDIAGFORCING) THEN
      IAERO= IAERO- IOUTBEG+1      
      IAER = IAER - IOUTBEG+1
@@ -2049,6 +2141,11 @@ DO JSTGLO=1,NGPTOT,NRPROMA
   ZSWFC  (1:IL,1:KLEV+1) = ZRGP(1:IL,ISWFC:ISWFC+KLEV,IB)
   ZFRTH  (1:IL,1:KLEV+1) = ZRGP(1:IL,IFRTH:IFRTH+KLEV,IB)
   ZLWFC  (1:IL,1:KLEV+1) = ZRGP(1:IL,ILWFC:ILWFC+KLEV,IB)
+
+  ! Double radiation call: store the net fluxes without aerosol on the model
+  ! grid for the accumulation in CALLPAR (MO_RAD_DOUBLECALL)
+  IF (LRAD_DOUBLECALL) CALL RAD_DOUBLECALL_STORE(IBEG, IL, YDGEOMETRY%YRDIM%NPROMA, &
+   & ZRII0, ZAMU0(IBEG:IEND), ZRGP(1:IL,IDCALL:IDCALL+NDC_RAD-1,IB))
 
   ! Interpolation noise can lead to downwelling being less than net,
   ! which can cause problems in the Manners scheme in radheatn as it
