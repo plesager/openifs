@@ -170,7 +170,8 @@ USE TM5M7_DATA,   ONLY: MODAL_DATA, MODE_TRACERS, MODE_START,      &
 USE YOMCHEM,      ONLY: IEXTR_WD, IEXTR_CH, IEXTR_NG, IEXTR_DD, IEXTR_CHTR
 
 USE YOE_AERODIAG, ONLY: JPAERO_WVL_AOD, JPAERO_WVL_AODABS, JPAERO_WVL_AODFM,   &
-                      & JPAERO_WVL_SSA, JPAERO_WVL_ASSIMETRY
+                      & JPAERO_WVL_SSA, JPAERO_WVL_ASSIMETRY,                   &
+                      & JPAERO_WVL_STRAT_AOD, JPAERO_WVL_STRAT_SSA, JPAERO_WVL_STRAT_ASY
 USE YOMLUN,       ONLY: NULOUT
 
 ! HAM-M7
@@ -189,7 +190,7 @@ USE MO_HAMMOZ_SEDIMENTATION, ONLY: sedi_interface   ! sedimentation interface ca
 USE MO_HAMMOZ_DRYDEP,        ONLY: drydep_interface, ustarmin ! dry deposition interface call
 USE MO_HAM_RAD,              ONLY: ham_rad,ham_rad_cache_cleanup,ham_rad_cache
 USE MO_HAM_CMIP_STRATO_AERO, ONLY: LCMIP_STRATAER_CMIP6, LCMIP_STRATAER_CMIP7, & ! CMIP6/7 stratospheric aerosols
-                                 & CMIP_STRATO_AERO_OPTICS
+                                 & CMIP_STRATO_AERO_OPTICS, CMIP_STRATO_TROPOPAUSE
 
 USE YOE_AER_ACTIV,           ONLY: AER_ACTIV ! M&N activation scheme
 
@@ -465,6 +466,15 @@ REAL(KIND=JPRB) :: LAMBDA_DIAG(YDMODEL%YRML_GCONF%YGFL%NAERO_WVL_DIAG)
 
 REAL(KIND=JPRB) :: ZAOD_DIAG(KLON,YDMODEL%YRML_GCONF%YGFL%NAERO_WVL_DIAG), ZSSA_DIAG(KLON,YDMODEL%YRML_GCONF%YGFL%NAERO_WVL_DIAG)
 REAL(KIND=JPRB) :: ZABS_DIAG(KLON,YDMODEL%YRML_GCONF%YGFL%NAERO_WVL_DIAG), ZASY_DIAG(KLON,YDMODEL%YRML_GCONF%YGFL%NAERO_WVL_DIAG)
+! Stratospheric aerosol optical diagnostics at the diagnostic wavelengths
+! (above the tropopause, ISTRATTROP): AOD, SSA, asymmetry. IBAND_DIAG is the
+! SW band nearest to each diagnostic wavelength (for the CMIP aerosols).
+REAL(KIND=JPRB) :: ZSAOD_DIAG(KLON,YDMODEL%YRML_GCONF%YGFL%NAERO_WVL_DIAG)
+REAL(KIND=JPRB) :: ZSSSA_DIAG(KLON,YDMODEL%YRML_GCONF%YGFL%NAERO_WVL_DIAG)
+REAL(KIND=JPRB) :: ZSASY_DIAG(KLON,YDMODEL%YRML_GCONF%YGFL%NAERO_WVL_DIAG)
+INTEGER(KIND=JPIM) :: ISTRATTROP(KLON), IBAND_DIAG(YDMODEL%YRML_GCONF%YGFL%NAERO_WVL_DIAG)
+REAL(KIND=JPRB) :: ZDTAU, ZDSSA, ZDASY
+LOGICAL :: LLCMIPSTRAT, LLSTRATDIAG
 !-----------------------------------------------------------------------
 
 #include "abor1.intfb.h"
@@ -1622,6 +1632,9 @@ IF (LLOPTSTEP) THEN
   ZAOD_DIAG(KIDIA:KFDIA,:)= 0._JPRB
   ZSSA_DIAG(KIDIA:KFDIA,:)= 0._JPRB
   ZASY_DIAG(KIDIA:KFDIA,:)= 0._JPRB
+  ZSAOD_DIAG(KIDIA:KFDIA,:)= 0._JPRB
+  ZSSSA_DIAG(KIDIA:KFDIA,:)= 0._JPRB
+  ZSASY_DIAG(KIDIA:KFDIA,:)= 0._JPRB
   ZAER_TAU_DIAG(KIDIA:KFDIA,:,:)  = 0.0_JPRB
   ZAER_SSA_DIAG(KIDIA:KFDIA,:,:)  = 0.0_JPRB
   ZAER_ASYM_DIAG(KIDIA:KFDIA,:,:) = 0.0_JPRB
@@ -1756,6 +1769,74 @@ IF (LLOPTSTEP .AND. NAEROOPT == 2 .AND. (LCMIP_STRATAER_CMIP6 .OR. LCMIP_STRATAE
        &                       PAER_TAU, PAER_SSA, PAER_ASYM, PAER_TAU_LW)
 ENDIF
 
+!*         6.1.2    Stratospheric aerosol optical diagnostics
+!                   -----------------------------------------
+! At the diagnostic wavelengths, above the tropopause (same criterion as for
+! the CMIP stratospheric aerosols): with CMIP6/7 the CMIP optical properties
+! of the SW band nearest to the wavelength (as seen by the radiation),
+! otherwise the HAM_RAD optical properties at the wavelength. With CMIP6/7
+! the total diagnostics (AOD, SSA, asymmetry) are made consistent with the
+! radiation: HAM_RAD below the tropopause + CMIP above.
+LLCMIPSTRAT = LCMIP_STRATAER_CMIP6 .OR. LCMIP_STRATAER_CMIP7
+LLSTRATDIAG = YGFL%NAERO_WVL_DIAG_TYPES >= JPAERO_WVL_STRAT_AOD
+IF (LLOPTSTEP .AND. NAEROOPT == 2 .AND. NAERO_WVL_DIAG > 0 .AND. (LLSTRATDIAG .OR. LLCMIPSTRAT)) THEN
+
+  CALL CMIP_STRATO_TROPOPAUSE(KIDIA, KFDIA, KLON, KLEV, PRSF1, PRS1, PTP, PTHP, ISTRATTROP)
+
+  ! SW band nearest to each diagnostic wavelength (in log wavelength)
+  DO IW=1,NAERO_WVL_DIAG
+    IBAND_DIAG(IW) = MINLOC(ABS(LOG(ASWBAND(1:NASWBAND)%WL*1.0E3_JPRB &
+         &         / REAL(MAX(1,YGFL%YAERO_WVL_DIAG_NL(IW)%IWVL),JPRB))),1)
+  ENDDO
+
+  IF (LLCMIPSTRAT) THEN
+    ZAOD_DIAG(KIDIA:KFDIA,:)= 0._JPRB
+    ZSSA_DIAG(KIDIA:KFDIA,:)= 0._JPRB
+    ZASY_DIAG(KIDIA:KFDIA,:)= 0._JPRB
+  ENDIF
+
+  DO IW=1,NAERO_WVL_DIAG
+    DO JK=1,KLEV
+      DO JL=KIDIA,KFDIA
+        IF (LLCMIPSTRAT .AND. JK < ISTRATTROP(JL)) THEN
+          ZDTAU = PAER_TAU (JL,JK,IBAND_DIAG(IW))   ! CMIP, nearest SW band
+          ZDSSA = PAER_SSA (JL,JK,IBAND_DIAG(IW))
+          ZDASY = PAER_ASYM(JL,JK,IBAND_DIAG(IW))
+        ELSE
+          ZDTAU = ZAER_TAU_DIAG (JL,JK,IW)          ! HAM_RAD, diagnostic wavelength
+          ZDSSA = ZAER_SSA_DIAG (JL,JK,IW)
+          ZDASY = ZAER_ASYM_DIAG(JL,JK,IW)
+        ENDIF
+        ! Stratosphere only
+        IF (JK < ISTRATTROP(JL)) THEN
+          ZSAOD_DIAG(JL,IW) = ZSAOD_DIAG(JL,IW) + ZDTAU
+          ZSSSA_DIAG(JL,IW) = ZSSSA_DIAG(JL,IW) + ZDSSA*ZDTAU
+          ZSASY_DIAG(JL,IW) = ZSASY_DIAG(JL,IW) + ZDASY*ZDSSA*ZDTAU
+        ENDIF
+        ! Whole column, with CMIP above the tropopause
+        IF (LLCMIPSTRAT) THEN
+          ZAOD_DIAG(JL,IW) = ZAOD_DIAG(JL,IW) + ZDTAU
+          ZSSA_DIAG(JL,IW) = ZSSA_DIAG(JL,IW) + ZDSSA*ZDTAU
+          ZASY_DIAG(JL,IW) = ZASY_DIAG(JL,IW) + ZDASY*ZDSSA*ZDTAU
+        ENDIF
+      ENDDO
+    ENDDO
+  ENDDO
+
+  ! Averages, as in 6.1
+  DO IW=1,NAERO_WVL_DIAG
+    DO JL=KIDIA,KFDIA
+      IF (ZSSSA_DIAG(JL,IW) > 0._JPRB) ZSASY_DIAG(JL,IW) = ZSASY_DIAG(JL,IW)/ZSSSA_DIAG(JL,IW)
+      IF (ZSAOD_DIAG(JL,IW) > 0._JPRB) ZSSSA_DIAG(JL,IW) = ZSSSA_DIAG(JL,IW)/ZSAOD_DIAG(JL,IW)
+      IF (LLCMIPSTRAT) THEN
+        IF (ZSSA_DIAG(JL,IW) > 0._JPRB) ZASY_DIAG(JL,IW) = ZASY_DIAG(JL,IW)/ZSSA_DIAG(JL,IW)
+        IF (ZAOD_DIAG(JL,IW) > 0._JPRB) ZSSA_DIAG(JL,IW) = ZSSA_DIAG(JL,IW)/ZAOD_DIAG(JL,IW)
+      ENDIF
+    ENDDO
+  ENDDO
+
+ENDIF
+
 !*         6.2      Vertically integrated optical properties
 !                   ----------------------------------------
 PAOD (KIDIA:KFDIA,:)=0._JPRB
@@ -1811,6 +1892,16 @@ IF (LLOPTSTEP) THEN ! Use computed values
       ENDIF
       IF (YGFL%NAERO_WVL_DIAG_TYPES >= JPAERO_WVL_ASSIMETRY) THEN
         PAERO_WVL_DIAG(JL,JWAVL,JPAERO_WVL_ASSIMETRY) = ZASY_DIAG(JL,JWAVL)
+      ENDIF
+      ! Stratospheric aerosol only (6.1.2)
+      IF (YGFL%NAERO_WVL_DIAG_TYPES >= JPAERO_WVL_STRAT_AOD) THEN
+        PAERO_WVL_DIAG(JL,JWAVL,JPAERO_WVL_STRAT_AOD) = ZSAOD_DIAG(JL,JWAVL)
+      ENDIF
+      IF (YGFL%NAERO_WVL_DIAG_TYPES >= JPAERO_WVL_STRAT_SSA) THEN
+        PAERO_WVL_DIAG(JL,JWAVL,JPAERO_WVL_STRAT_SSA) = ZSSSA_DIAG(JL,JWAVL)
+      ENDIF
+      IF (YGFL%NAERO_WVL_DIAG_TYPES >= JPAERO_WVL_STRAT_ASY) THEN
+        PAERO_WVL_DIAG(JL,JWAVL,JPAERO_WVL_STRAT_ASY) = ZSASY_DIAG(JL,JWAVL)
       ENDIF
     ENDDO
   ENDDO

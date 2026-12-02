@@ -22,6 +22,8 @@ MODULE MO_HAM_CMIP_STRATO_AERO
 ! │   CMIP_STRATO_AERO_INIT      from CNT4, after HAMM7_INIT (as HAM optics);   │
 ! │                              also reads the data of the first month         │
 ! │   CMIP_STRATO_AERO_READ      from UPDTIM (new data at each new month)       │
+! │   CMIP_STRATO_TROPOPAUSE     from CMIP_STRATO_AERO_PROCESS and from         │
+! │                              HAMM7_INTERFACE (stratospheric diagnostics)    │
 ! │   CMIP_STRATO_AERO_OPTICS    from HAMM7_INTERFACE, on the time step before  │
 ! │                              radiation, under the same condition as HAM_RAD │
 ! │                                                                            │
@@ -1578,14 +1580,8 @@ INTEGER(KIND=JPIM) :: IMV1, IMV2, IYR1, IYR2, INYR, INDY, INMN, IT1, IT2, IMP1, 
 INTEGER(KIND=JPIM) :: ILMO(12)
 INTEGER(KIND=JPIM) :: IDY0,IMN0,IYR0
 INTEGER(KIND=JPIM) :: JK,JL
-REAL(KIND=JPRB)    :: ZW1, ZW2, ZSIG
-REAL(KIND=JPRB)    :: ZTRPAUS(KLON), ZPAPHD(KLON)
+REAL(KIND=JPRB)    :: ZW1, ZW2
 REAL(KIND=JPHOOK)  :: ZHOOK_HANDLE
-
-! For the Reichler criteria (tropopause):
-REAL(KIND=JPRB)    :: LAPSE_RATE, LAPSE_RATE_MEAN, DZ
-INTEGER(KIND=JPIM) :: JLEV
-LOGICAL            :: LTEST(KLON)
 INTEGER(KIND=JPIM) :: RVOLCDEC
 
 !---included functions
@@ -1676,7 +1672,52 @@ STRATAAOD   (KIDIA:KFDIA,:,:) = RVOLCDEC*(ZW1*STRATAAOD_M   (KIDIA:KFDIA,:,:,IMP
 STRATREFAOD (KIDIA:KFDIA,:,:) = RVOLCDEC*(ZW1*STRATREFAOD_M (KIDIA:KFDIA,:,:,IMP1) + ZW2*STRATREFAOD_M (KIDIA:KFDIA,:,:,IMP2))
 STRATAAOD_LW(KIDIA:KFDIA,:,:) = RVOLCDEC*(ZW1*STRATAAOD_LW_M(KIDIA:KFDIA,:,:,IMP1) + ZW2*STRATAAOD_LW_M(KIDIA:KFDIA,:,:,IMP2))
 
-! Computing the tropopause height
+! Computing the tropopause level (WMO lapse-rate criterion, 100 hPa if it
+! fails) and removing the stratospheric forcing that is located below it
+CALL CMIP_STRATO_TROPOPAUSE(KIDIA, KFDIA, KLON, KLEV, PAPF, PAPRS, ZPT, ZPTH, TROPOPAUSE)
+DO JK=1,KLEV
+  DO JL=KIDIA,KFDIA
+    IF (JK >= TROPOPAUSE(JL)) THEN
+      STRATAOD(JL,JK,:)=0.0_JPRB
+      STRATAAOD(JL,JK,:)=0.0_JPRB
+      STRATREFAOD(JL,JK,:)=0.0_JPRB
+      STRATAAOD_LW(JL,JK,:)=0.0_JPRB
+    ENDIF
+  ENDDO
+ENDDO
+
+END ASSOCIATE
+
+IF (LHOOK) CALL DR_HOOK('MO_HAM_CMIP_STRATO_AERO:CMIP_STRATO_AERO_PROCESS',1,ZHOOK_HANDLE)
+
+END SUBROUTINE CMIP_STRATO_AERO_PROCESS
+
+!=============================================================================
+SUBROUTINE CMIP_STRATO_TROPOPAUSE(KIDIA, KFDIA, KLON, KLEV, PAPF, PAPRS, PT, PTH, KTROPOPAUSE)
+
+! Tropopause level: the highest model level (smallest index) that is in the
+! troposphere, i.e. levels 1 ... KTROPOPAUSE-1 are in the stratosphere.
+! WMO lapse-rate criterion; 100 hPa if the criterion fails.
+! Used by CMIP_STRATO_AERO_PROCESS and by HAMM7_INTERFACE for the
+! stratospheric aerosol optical diagnostics.
+
+USE YOMCST, ONLY : RD, RG
+
+INTEGER(KIND=JPIM),INTENT(IN)  :: KIDIA, KFDIA, KLON, KLEV
+REAL(KIND=JPRB)   ,INTENT(IN)  :: PAPF(KLON,KLEV)      ! full-level pressure
+REAL(KIND=JPRB)   ,INTENT(IN)  :: PAPRS(KLON,KLEV+1)   ! half-level pressure
+REAL(KIND=JPRB)   ,INTENT(IN)  :: PT(KLON,KLEV)        ! full-level temperature
+REAL(KIND=JPRB)   ,INTENT(IN)  :: PTH(KLON,KLEV+1)     ! half-level temperature
+INTEGER(KIND=JPIM),INTENT(OUT) :: KTROPOPAUSE(KLON)
+
+INTEGER(KIND=JPIM) :: JK, JL, JLEV
+REAL(KIND=JPRB)    :: ZSIG, LAPSE_RATE, LAPSE_RATE_MEAN, DZ
+REAL(KIND=JPRB)    :: ZTRPAUS(KLON), ZPAPHD(KLON)
+LOGICAL            :: LTEST(KLON)
+REAL(KIND=JPHOOK)  :: ZHOOK_HANDLE
+
+IF (LHOOK) CALL DR_HOOK('MO_HAM_CMIP_STRATO_AERO:CMIP_STRATO_TROPOPAUSE',0,ZHOOK_HANDLE)
+
 DO JL=KIDIA,KFDIA
   ZTRPAUS(JL)=0.1_JPRB
   ZPAPHD(JL)=1.0_JPRB/PAPRS(JL,KLEV+1)
@@ -1700,15 +1741,15 @@ DO JK=KLEV,1,-1
     IF (PAPF(JL,JK)>7500._JPRB.AND.PAPF(JL,JK)<55000._JPRB) THEN
       ! The lapse rate is computed for each layer (here we use the gas
       ! equation and the hydrostatic approximation):
-      LAPSE_RATE=(ZPTH(JL,JK+1)-ZPTH(JL,JK))/(PAPRS(JL,JK+1)-PAPRS(JL,JK))*PAPF(JL,JK)/ZPT(JL,JK)*RG/RD
+      LAPSE_RATE=(PTH(JL,JK+1)-PTH(JL,JK))/(PAPRS(JL,JK+1)-PAPRS(JL,JK))*PAPF(JL,JK)/PT(JL,JK)*RG/RD
       IF (LAPSE_RATE <= 0.002_JPRB) THEN
         DZ=0
         JLEV=JK
         DO WHILE (DZ <= 2000_JPRB) ! Compute the delta(P) corresponding to 2km
-          DZ=DZ+(PAPF(JL,JLEV)-PAPF(JL,JLEV-1))/PAPRS(JL,JLEV)*ZPTH(JL,JLEV)*RD/RG
+          DZ=DZ+(PAPF(JL,JLEV)-PAPF(JL,JLEV-1))/PAPRS(JL,JLEV)*PTH(JL,JLEV)*RD/RG
           JLEV=JLEV-1
         END DO
-        LAPSE_RATE_MEAN=(ZPT(JL,JK)-ZPT(JL,JLEV))/DZ ! Lapse rate over 2 km
+        LAPSE_RATE_MEAN=(PT(JL,JK)-PT(JL,JLEV))/DZ ! Lapse rate over 2 km
         IF (LAPSE_RATE_MEAN <= 0.002_JPRB) THEN
           ZTRPAUS(JL)=MAX(ZSIG,ZTRPAUS(JL)) ! We kep the lowest value that fit the two conditions
           LTEST(JL)=.TRUE.
@@ -1718,28 +1759,21 @@ DO JK=KLEV,1,-1
   ENDDO
 ENDDO
 
-! Removing the stratospheric forcing that is located below the tropopause 
 ! Use default tropopause at 100 hPa in case the above tropopause criteria fails
-TROPOPAUSE(KIDIA:KFDIA)=KLEV
+KTROPOPAUSE(KIDIA:KFDIA)=KLEV
 DO JK=1,KLEV
   DO JL=KIDIA,KFDIA
     ZSIG=PAPF(JL,JK)*ZPAPHD(JL)
     IF ((LTEST(JL) .AND. ZSIG>ZTRPAUS(JL)) .OR. &
     &   (.NOT.LTEST(JL) .AND. PAPF(JL,JK)>10000._JPRB)) THEN
-      STRATAOD(JL,JK,:)=0.0_JPRB
-      STRATAAOD(JL,JK,:)=0.0_JPRB  
-      STRATREFAOD(JL,JK,:)=0.0_JPRB
-      STRATAAOD_LW(JL,JK,:)=0.0_JPRB
-      TROPOPAUSE(JL)=MIN(TROPOPAUSE(JL),JK)
+      KTROPOPAUSE(JL)=MIN(KTROPOPAUSE(JL),JK)
     ENDIF
   ENDDO
 ENDDO
 
-END ASSOCIATE
+IF (LHOOK) CALL DR_HOOK('MO_HAM_CMIP_STRATO_AERO:CMIP_STRATO_TROPOPAUSE',1,ZHOOK_HANDLE)
 
-IF (LHOOK) CALL DR_HOOK('MO_HAM_CMIP_STRATO_AERO:CMIP_STRATO_AERO_PROCESS',1,ZHOOK_HANDLE)
-
-END SUBROUTINE CMIP_STRATO_AERO_PROCESS
+END SUBROUTINE CMIP_STRATO_TROPOPAUSE
 
 !=============================================================================
 SUBROUTINE CMIP_STRATO_AERO_OPTICS                         &

@@ -67,7 +67,7 @@ INTEGER(KIND=JPIM), PARAMETER :: JPAERLISI_1064 = 3 ! 1064 nm
 ! And the structures for controlling per-wavelength aerosol optical diagnostics
 
 INTEGER(KIND=JPIM), PARAMETER :: NPAERO_WVL_DIAG = 20 ! Maximum number of aerosol optical diagnostic wavelengths
-INTEGER(KIND=JPIM), PARAMETER :: NPAERO_WVL_DIAG_TYPES = 5 ! Number of optical diagnostic types
+INTEGER(KIND=JPIM), PARAMETER :: NPAERO_WVL_DIAG_TYPES = 8 ! Number of optical diagnostic types
 
 TYPE TYPE_AERO_WVL_DIAG
 SEQUENCE
@@ -81,10 +81,15 @@ INTEGER(KIND=JPIM), PARAMETER :: JPAERO_WVL_AODABS    = 2 ! Absorption optical d
 INTEGER(KIND=JPIM), PARAMETER :: JPAERO_WVL_AODFM     = 3 ! Fine-mode optical depth
 INTEGER(KIND=JPIM), PARAMETER :: JPAERO_WVL_SSA       = 4 ! Single scattering albedo
 INTEGER(KIND=JPIM), PARAMETER :: JPAERO_WVL_ASSIMETRY = 5 ! Asymmetry ("assimetry") parameter
+! Stratospheric aerosol only (above the tropopause); HAM-M7 (HAMM7_INTERFACE)
+INTEGER(KIND=JPIM), PARAMETER :: JPAERO_WVL_STRAT_AOD = 6 ! Stratospheric optical depth
+INTEGER(KIND=JPIM), PARAMETER :: JPAERO_WVL_STRAT_SSA = 7 ! Stratospheric single scattering albedo
+INTEGER(KIND=JPIM), PARAMETER :: JPAERO_WVL_STRAT_ASY = 8 ! Stratospheric asymmetry parameter
 
 ! Labels for the above for prefixing field names
-CHARACTER(LEN=8), PARAMETER :: CPAERO_WVL_DIAG_LABEL(5) = &
-  & (/ 'OptDepth', 'AbOptDep', 'FMOptDep', 'SScatAlb', 'Asymmetr' /)
+CHARACTER(LEN=8), PARAMETER :: CPAERO_WVL_DIAG_LABEL(NPAERO_WVL_DIAG_TYPES) = &
+  & (/ 'OptDepth', 'AbOptDep', 'FMOptDep', 'SScatAlb', 'Asymmetr', &
+  &    'StOptDep', 'StSSAlb ', 'StAsymmt' /)
 
 !------------------------------------------------------------------------------
 END MODULE YOE_AERODIAG
