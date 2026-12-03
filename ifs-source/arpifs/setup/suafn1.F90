@@ -9,7 +9,7 @@
 ! (C) Copyright 1989- Meteo-France.
 ! 
 
-SUBROUTINE SUAFN1(YDNAMFPSCI,YDAFN,LDNEWCL,YGFL,KFPCONF,YDCOMPO,YDEAERATM,CDFPSFXFNAME)
+SUBROUTINE SUAFN1(YDNAMFPSCI,YDAFN,LDNEWCL,YGFL,KFPCONF,YDCOMPO,YDEAERATM,CDFPSFXFNAME,KVX2GRIB)
 
 !**** *SUAFN1*  - INITIALIZE ARPEGE FIELD DESCRIPTORS: DEFAULT VALUES
 
@@ -35,6 +35,8 @@ SUBROUTINE SUAFN1(YDNAMFPSCI,YDAFN,LDNEWCL,YGFL,KFPCONF,YDCOMPO,YDEAERATM,CDFPSF
 !                     1 : gridpoint post-processing, possibly with spectral filters (<NFPOS=1>)
 !                     2 : gridpoint/spectral post-processing (spectral outputs possible) (<NFPOS=2>)
 !           CDFPSFXFNAME : array of filename of surfex climatology file on target geometries
+!           KVX2GRIB     : GRIB codes of the extra 2D fields (NAMPHYDS:NVEXTR2GB); where > 0
+!                          they replace the default codes NGRBMINXTRA+JVAR-1
 
 !        IMPLICIT ARGUMENTS
 !        --------------------
@@ -237,6 +239,7 @@ INTEGER(KIND=JPIM), INTENT(IN)  :: KFPCONF
 TYPE(TCOMPO)       ,INTENT(IN), OPTIONAL  :: YDCOMPO
 TYPE(TEAERATM)     ,INTENT(IN), OPTIONAL  :: YDEAERATM
 CHARACTER(LEN=*),   INTENT(IN), OPTIONAL :: CDFPSFXFNAME(:)
+INTEGER(KIND=JPIM), INTENT(IN), OPTIONAL :: KVX2GRIB(:)
 
 INTEGER(KIND=JPIM) :: JGFL, JEMIS, JDIAG, JSTRLEN, JSTRINDEX
 INTEGER(KIND=JPIM) :: JVAR, IGRIB, IVAR
@@ -1788,11 +1791,16 @@ IF (.NOT.LARPEGEF.AND. NCONF /= 901) THEN
 
   DO JVAR=1,JPOSVX2
     IGRIB=NGRBMINXTRA+JVAR-1
+    IF (PRESENT(KVX2GRIB)) THEN
+      IF (JVAR <= SIZE(KVX2GRIB)) THEN
+        IF (KVX2GRIB(JVAR) > 0) IGRIB=KVX2GRIB(JVAR)
+      ENDIF
+    ENDIF
 ! CHEM SFC field get GRIB numbers from extra field range until defined properly
 ! therefore no pre-definition here  
 !Deborah    CLFA='XXXXXXXXXXXXXXXX'
 !Deborah    GFP_VX2(JVAR)=GFP_SU(-9999  ,IG,12,0,0,1,LLF,LLT,CLFA,CL)
-    IF (IGRIB <= NGRBMAXXTRA ) THEN
+    IF (IGRIB <= NGRBMAXXTRA .OR. IGRIB /= NGRBMINXTRA+JVAR-1) THEN
       WRITE(CLFA,'(''SURFEXTRAFIELD'',I2.2)') JVAR
       GFP_VX2(JVAR)=GFP_SU(IGRIB  ,IG,12,0,0,1,LLF,LLT,CLFA,CL)
     ELSE
