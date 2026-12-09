@@ -174,7 +174,7 @@ USE YOMCT0       , ONLY : NUNDEFLD
 USE YOMCT3       , ONLY : NSTEP
 USE YOMMP0       , ONLY : NPROC, NPRTRV, MYSETV, MYPROC, LSLDEBUG
 USE YOESRTAER    , ONLY : RSRTAUA
-USE MO_RAD_DOUBLECALL, ONLY : LRAD_DOUBLECALL, NDC_RAD, RAD_DOUBLECALL_SETUP, RAD_DOUBLECALL_STORE
+USE MO_RAD_DOUBLECALL, ONLY : LRAD_DOUBLECALL, NDC_RAD, LDC_SW, RDC_RAD, RAD_DOUBLECALL_SETUP
 
 !   -------------------------------------------------------------------
 
@@ -2142,11 +2142,6 @@ DO JSTGLO=1,NGPTOT,NRPROMA
   ZFRTH  (1:IL,1:KLEV+1) = ZRGP(1:IL,IFRTH:IFRTH+KLEV,IB)
   ZLWFC  (1:IL,1:KLEV+1) = ZRGP(1:IL,ILWFC:ILWFC+KLEV,IB)
 
-  ! Double radiation call: store the net fluxes without aerosol on the model
-  ! grid for the accumulation in CALLPAR (MO_RAD_DOUBLECALL)
-  IF (LRAD_DOUBLECALL) CALL RAD_DOUBLECALL_STORE(IBEG, IL, YDGEOMETRY%YRDIM%NPROMA, &
-   & ZRII0, ZAMU0(IBEG:IEND), ZRGP(1:IL,IDCALL:IDCALL+NDC_RAD-1,IB))
-
   ! Interpolation noise can lead to downwelling being less than net,
   ! which can cause problems in the Manners scheme in radheatn as it
   ! uses the ratio net/downwelling: correct both total sky and
@@ -2249,6 +2244,12 @@ DO JSTGLO=1,NGPTOT,NRPROMA
          ZFRSO(JL,JK) = ZFRSO(JL,JK) + ZSWNETCHANGE(JL)
       ENDDO
     ENDDO
+    ! Double radiation call: same update of the all-sky net SW without
+    ! aerosol (TOA: IDCALL, surface: IDCALL+4)
+    IF (LRAD_DOUBLECALL) THEN
+      ZRGP(1:IL,IDCALL  ,IB) = ZRGP(1:IL,IDCALL  ,IB) + ZSWNETCHANGE(1:IL)
+      ZRGP(1:IL,IDCALL+4,IB) = ZRGP(1:IL,IDCALL+4,IB) + ZSWNETCHANGE(1:IL)
+    ENDIF
 
  ENDIF
 
@@ -2307,6 +2308,18 @@ DO JSTGLO=1,NGPTOT,NRPROMA
     ENDIF
   ENDDO
 
+  ! Double radiation call: same storage of the TOA and surface fluxes without
+  ! aerosol (SW as transmissivity, LW unchanged), for RADHEATN
+  IF (LRAD_DOUBLECALL) THEN
+    DO JK=1,NDC_RAD
+      IF (LDC_SW(JK)) THEN
+        RDC_RAD(IBEG:IEND,JK)=MAX(0.0_JPRB,MIN(1.0_JPRB, &
+         & ZRGP(1:IL,IDCALL+JK-1,IB)/(ZRII0*ZAMU0(IBEG:IEND))))
+      ELSE
+        RDC_RAD(IBEG:IEND,JK)=ZRGP(1:IL,IDCALL+JK-1,IB)
+      ENDIF
+    ENDDO
+  ENDIF
   PFRTED(IBEG:IEND,1:NLWOUT)=ZFRTED(1:IL,1:NLWOUT)
   PTRSOD(IBEG:IEND)=MAX( 0.0_JPRB,MIN(1.0_JPRB,ZTRSOD(1:IL)))
   PTRSODC(IBEG:IEND)=MAX( 0.0_JPRB,MIN(1.0_JPRB,ZTRSODC(1:IL)))
