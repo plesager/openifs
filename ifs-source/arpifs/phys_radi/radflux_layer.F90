@@ -190,15 +190,6 @@ CALL RADHEATN &
  & PDC_RAD=ZDC_RAD, PDC_FLX=ZDC_FLX)  
 ENDIF
 
-! Double radiation call: accumulate the fluxes without aerosol of this time
-! step (J m-2) in the last NDC_RAD extra 2D fields
-IF (LLDC) THEN
-  DO JF=1,NDC_RAD
-    PSURF%PSD_X2(KDIM%KIDIA:KDIM%KFDIA,NDC_X2OFF+JF) = PSURF%PSD_X2(KDIM%KIDIA:KDIM%KFDIA,NDC_X2OFF+JF) &
-     & + ZDC_FLX(KDIM%KIDIA:KDIM%KFDIA,JF)*YDPHY2%TSPHY
-  ENDDO
-ENDIF
-
 !       Clear sky fluxes at top and surface
 DO JL=KDIM%KIDIA,KDIM%KFDIA
   FLUX%PFRTHC(JL,0)=AUXL%ZCEMTR(JL,0)
@@ -207,6 +198,26 @@ DO JL=KDIM%KIDIA,KDIM%KFDIA
   FLUX%PFRSOC(JL,1)=PRAD%PINCSR(JL) * AUXL%ZCTRSO(JL,1)
   PRAD%PTINCF(JL)  =PRAD%PINCSR(JL)
 ENDDO
+
+! Double radiation call: clear-sky fluxes without aerosol as those above
+! (SW: PINCSR times the transmissivity, LW: value of the radiation call)
+IF (LLDC) THEN
+  DO JL=KDIM%KIDIA,KDIM%KFDIA
+    ZDC_FLX(JL,3) = PRAD%PINCSR(JL) * ZDC_RAD(JL,3)   ! TSRC
+    ZDC_FLX(JL,7) = PRAD%PINCSR(JL) * ZDC_RAD(JL,7)   ! SSRC
+    ZDC_FLX(JL,4) = ZDC_RAD(JL,4)                     ! TTRC
+    ZDC_FLX(JL,8) = ZDC_RAD(JL,8)                     ! STRC
+  ENDDO
+ENDIF
+
+! Double radiation call: accumulate the fluxes without aerosol of this time
+! step (J m-2) in the last NDC_RAD extra 2D fields
+IF (LLDC) THEN
+  DO JF=1,NDC_RAD
+    PSURF%PSD_X2(KDIM%KIDIA:KDIM%KFDIA,NDC_X2OFF+JF) = PSURF%PSD_X2(KDIM%KIDIA:KDIM%KFDIA,NDC_X2OFF+JF) &
+     & + ZDC_FLX(KDIM%KIDIA:KDIM%KFDIA,JF)*YDPHY2%TSPHY
+  ENDDO
+ENDIF
 
 
 !     ------------------------------------------------------------------

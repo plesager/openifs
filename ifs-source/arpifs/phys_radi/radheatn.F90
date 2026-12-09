@@ -402,12 +402,10 @@ ELSE
 ENDIF
 
 ! Double radiation call: same longwave update of the all-sky fluxes without
-! aerosol (TOA and surface); clear-sky longwave is not updated (as PFRTHC)
+! aerosol (TOA and surface). Clear-sky fluxes: in RADFLUX_LAYER, as PFRTHC
 IF (LRAD_DOUBLECALL .AND. PRESENT(PDC_RAD) .AND. PRESENT(PDC_FLX)) THEN
   PDC_FLX(KIDIA:KFDIA,2) = PDC_RAD(KIDIA:KFDIA,2) + PFRTH(KIDIA:KFDIA,1)      - PEMTD(KIDIA:KFDIA,1)
   PDC_FLX(KIDIA:KFDIA,6) = PDC_RAD(KIDIA:KFDIA,6) + PFRTH(KIDIA:KFDIA,KLEV+1) - PEMTD(KIDIA:KFDIA,KLEV+1)
-  PDC_FLX(KIDIA:KFDIA,4) = PDC_RAD(KIDIA:KFDIA,4)
-  PDC_FLX(KIDIA:KFDIA,8) = PDC_RAD(KIDIA:KFDIA,8)
 ENDIF
 
 !*         4.0.2     OPTIONAL UPDATE TO SHORTWAVE FLUXES
@@ -499,14 +497,13 @@ DO JK=1,KLEV+1
   ENDDO
 ENDDO
 
-! Double radiation call: same scaling and update of the shortwave fluxes
-! without aerosol (all-sky: ZSWNETDIFF, clear-sky: ZSWNETDIFFC)
+! Double radiation call: same scaling and update of the all-sky shortwave
+! fluxes without aerosol (ZSWNETDIFF). Clear-sky fluxes: in RADFLUX_LAYER,
+! as PFRSOC (which the output takes from there, without ZSWNETDIFFC)
 IF (LRAD_DOUBLECALL .AND. PRESENT(PDC_RAD) .AND. PRESENT(PDC_FLX)) THEN
   DO JL=KIDIA,KFDIA
     PDC_FLX(JL,1) = ZI0(JL)*PDC_RAD(JL,1) + ZSWNETDIFF(JL)   ! TSR
     PDC_FLX(JL,5) = ZI0(JL)*PDC_RAD(JL,5) + ZSWNETDIFF(JL)   ! SSR
-    PDC_FLX(JL,3) = ZI0(JL)*PDC_RAD(JL,3) + ZSWNETDIFFC(JL)  ! TSRC
-    PDC_FLX(JL,7) = ZI0(JL)*PDC_RAD(JL,7) + ZSWNETDIFFC(JL)  ! SSRC
   ENDDO
 ENDIF
 
