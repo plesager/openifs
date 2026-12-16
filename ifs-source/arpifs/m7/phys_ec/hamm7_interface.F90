@@ -1774,12 +1774,12 @@ ENDIF
 ! At the diagnostic wavelengths, above the tropopause (same criterion as for
 ! the CMIP stratospheric aerosols): with CMIP6/7 the CMIP optical properties
 ! of the SW band nearest to the wavelength (as seen by the radiation),
-! otherwise the HAM_RAD optical properties at the wavelength. With CMIP6/7
-! the total diagnostics (AOD, SSA, asymmetry) are made consistent with the
-! radiation: HAM_RAD below the tropopause + CMIP above.
+! otherwise the HAM_RAD optical properties at the wavelength. The total
+! diagnostics (AOD, SSA, asymmetry, 6.1) are always HAM-M7 (HAM_RAD), also
+! when CMIP6/7 replaces the stratospheric optics in the radiation.
 LLCMIPSTRAT = LCMIP_STRATAER_CMIP6 .OR. LCMIP_STRATAER_CMIP7
 LLSTRATDIAG = YGFL%NAERO_WVL_DIAG_TYPES >= JPAERO_WVL_STRAT_AOD
-IF (LLOPTSTEP .AND. NAEROOPT == 2 .AND. NAERO_WVL_DIAG > 0 .AND. (LLSTRATDIAG .OR. LLCMIPSTRAT)) THEN
+IF (LLOPTSTEP .AND. NAEROOPT == 2 .AND. NAERO_WVL_DIAG > 0 .AND. LLSTRATDIAG) THEN
 
   CALL CMIP_STRATO_TROPOPAUSE(KIDIA, KFDIA, KLON, KLEV, PRSF1, PRS1, PTP, PTHP, ISTRATTROP)
 
@@ -1788,12 +1788,6 @@ IF (LLOPTSTEP .AND. NAEROOPT == 2 .AND. NAERO_WVL_DIAG > 0 .AND. (LLSTRATDIAG .O
     IBAND_DIAG(IW) = MINLOC(ABS(LOG(ASWBAND(1:NASWBAND)%WL*1.0E3_JPRB &
          &         / REAL(MAX(1,YGFL%YAERO_WVL_DIAG_NL(IW)%IWVL),JPRB))),1)
   ENDDO
-
-  IF (LLCMIPSTRAT) THEN
-    ZAOD_DIAG(KIDIA:KFDIA,:)= 0._JPRB
-    ZSSA_DIAG(KIDIA:KFDIA,:)= 0._JPRB
-    ZASY_DIAG(KIDIA:KFDIA,:)= 0._JPRB
-  ENDIF
 
   DO IW=1,NAERO_WVL_DIAG
     DO JK=1,KLEV
@@ -1813,12 +1807,6 @@ IF (LLOPTSTEP .AND. NAEROOPT == 2 .AND. NAERO_WVL_DIAG > 0 .AND. (LLSTRATDIAG .O
           ZSSSA_DIAG(JL,IW) = ZSSSA_DIAG(JL,IW) + ZDSSA*ZDTAU
           ZSASY_DIAG(JL,IW) = ZSASY_DIAG(JL,IW) + ZDASY*ZDSSA*ZDTAU
         ENDIF
-        ! Whole column, with CMIP above the tropopause
-        IF (LLCMIPSTRAT) THEN
-          ZAOD_DIAG(JL,IW) = ZAOD_DIAG(JL,IW) + ZDTAU
-          ZSSA_DIAG(JL,IW) = ZSSA_DIAG(JL,IW) + ZDSSA*ZDTAU
-          ZASY_DIAG(JL,IW) = ZASY_DIAG(JL,IW) + ZDASY*ZDSSA*ZDTAU
-        ENDIF
       ENDDO
     ENDDO
   ENDDO
@@ -1828,10 +1816,6 @@ IF (LLOPTSTEP .AND. NAEROOPT == 2 .AND. NAERO_WVL_DIAG > 0 .AND. (LLSTRATDIAG .O
     DO JL=KIDIA,KFDIA
       IF (ZSSSA_DIAG(JL,IW) > 0._JPRB) ZSASY_DIAG(JL,IW) = ZSASY_DIAG(JL,IW)/ZSSSA_DIAG(JL,IW)
       IF (ZSAOD_DIAG(JL,IW) > 0._JPRB) ZSSSA_DIAG(JL,IW) = ZSSSA_DIAG(JL,IW)/ZSAOD_DIAG(JL,IW)
-      IF (LLCMIPSTRAT) THEN
-        IF (ZSSA_DIAG(JL,IW) > 0._JPRB) ZASY_DIAG(JL,IW) = ZASY_DIAG(JL,IW)/ZSSA_DIAG(JL,IW)
-        IF (ZAOD_DIAG(JL,IW) > 0._JPRB) ZSSA_DIAG(JL,IW) = ZSSA_DIAG(JL,IW)/ZAOD_DIAG(JL,IW)
-      ENDIF
     ENDDO
   ENDDO
 
