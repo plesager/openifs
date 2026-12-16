@@ -4016,10 +4016,10 @@ END SUBROUTINE m7_concoag
               !           nucleation mode (transfers to the soluble modes
               !           of the particles coagulating with the nucleation mode 
               !           are done in m7_concoag):
-              !           Intra-modal coagulation (zansq) merges KI particles, and the
-              !           particles coagulating with the nucleation mode stay in KI (they are
-              !           kept in paernl below): their mass stays in KI. Using only zaernt
-              !           here (247637a) lost that mass.
+              !           Intra-modal coagulation (zansq) merges KI particles, and so their
+              !           mass stays in KI. Coagulation of KI with the nucleation mode is
+              !           counted as a loss of nucleation-mode particles (zbfract1(4) in
+              !           m7_dnum), so pbfract5(1) is 0; the term is kept for generality.
               paerml(jl,jk,ibcki) = ( zaernt + zansq + pbfract5(jl,jk,1)*zanli(jl,jk,iaiti) ) * &
                                     pttn(jl,jk,ibcki) * 1.e12_dp
               paerml(jl,jk,iocki) = ( zaernt + zansq + pbfract5(jl,jk,1)*zanli(jl,jk,iaiti) ) * &
@@ -4050,8 +4050,8 @@ END SUBROUTINE m7_concoag
                        jn = speclist(jspec)%iaerocomp(iaiti)
                        !<<dod
                        zsoamass = 1.E12_dp*pttn(jl,jk,jn)
-                       !--- As for BC/OC above: the zansq and pbfract5(1)*zanli
-                       !    particles stay in KI, so their mass does too.
+                       !--- As for BC/OC above: the zansq particles stay in KI, so
+                       !    their mass does too (pbfract5(1) is 0).
                        paerml(jl,jk,jn) = ( zaernt + zansq +       &
                                              pbfract5(jl,jk,1)*zanli(jl,jk,iaiti) ) * &
                                              zsoamass
