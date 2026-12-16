@@ -2816,11 +2816,14 @@ SUBROUTINE m7_dconc(kproma, kbdim, klev, krow, paerml, paernl, pm6dry)
                             cmin_aernl, cminrad
   USE mo_physical_constants, ONLY: avo
   USE mo_math_constants,     ONLY: pi
-  USE mo_ham,         ONLY: naerocomp, aerocomp, nsoaspec, nsoa, sizeclass, nclass, nsol
+  USE mo_ham,         ONLY: naerocomp, aerocomp, nsoaspec, nsoa, sizeclass, nclass, nsol, lscond_org
   !>>dod replaced isoa_ix
   USE mo_species,     ONLY: speclist
   USE mo_ham_soa,     ONLY: soaprop
   !<<dod
+  ! HAM-M7 SOA. Renamed because nsoa=1 uses the original names
+  USE mo_ham_m7ctl,   ONLY: isoa_ns => isoans, isoa_ks => isoaks, &
+                            isoa_as => isoaas, isoa_cs => isoacs
 
   IMPLICIT NONE
 
@@ -2880,6 +2883,9 @@ SUBROUTINE m7_dconc(kproma, kbdim, klev, krow, paerml, paernl, pm6dry)
   REAL(dp) :: zcdf1, zr23, zmrad
 
   INTEGER  :: ispec, iaero, isoans, isoaks, isoaas, isoacs
+  
+  INTEGER  :: jsoa                                       ! HAMM7 SOA index of the mode (LHAMSOA)
+  REAL(dp) :: zdsoa                                      ! HAMM7 SOA density [g/cm3] (LHAMSOA)
 
   !---------------------------------------------------------------------------------------------
 
@@ -2942,7 +2948,27 @@ SUBROUTINE m7_dconc(kproma, kbdim, klev, krow, paerml, paernl, pm6dry)
                                  zfac2cgs*paerml(1:kproma,:,iaero)/zdens
         END DO
      END IF
-
+     
+     IF (lscond_org) THEN
+        ! Add HAMM7 SOA
+        
+        ! SOA density (kg/m3 -> g/cm3)
+        zdsoa = 1.E-3_dp*aerocomp(isoa_ks)%species%density
+  
+        SELECT CASE(jclass)
+        CASE(inucs)
+           jsoa = isoa_ns
+        CASE(iaits)
+           jsoa = isoa_ks
+        CASE(iaccs)
+           jsoa = isoa_as
+        END SELECT
+        ! Mass (g/cm3)
+        ztotmass(1:kproma,:) = ztotmass(1:kproma,:) + zfac2cgs*paerml(1:kproma,:,jsoa)
+        ! Volume
+        ztotvmr(1:kproma,:) = ztotvmr(1:kproma,:) + zfac2cgs*paerml(1:kproma,:,jsoa)/zdsoa
+     END IF
+     
      !--- Set minimum radius and maximum radius:
 
      zr1 = crdiv(jclass)     
@@ -3161,6 +3187,35 @@ SUBROUTINE m7_dconc(kproma, kbdim, klev, krow, paerml, paernl, pm6dry)
   END IF
 
   ! ---- end SOA mass ----------------------------------------------------------------------------------------
+  
+  ! ---- HAMM7 SOA mass --------------------------------------------------------------------------------------
+
+  IF (lscond_org) THEN
+
+     ! Nucleation mode: mass that stays in nucl. mode
+     zsumm(1:kproma,:,isoa_ns) = paerml(1:kproma,:,isoa_ns)*zfconm(1:kproma,:,inucs)
+
+     ! Aitken mode: mass that stays in aitken mode plus mass transferred from the nucl. mode
+     zsumm(1:kproma,:,isoa_ks) = paerml(1:kproma,:,isoa_ks)*zfconm(1:kproma,:,iaits) + &
+                                 paerml(1:kproma,:,isoa_ns)*(1._dp-zfconm(1:kproma,:,inucs))
+
+     ! Accumulation mode: mass that stays in accum. mode plus mass transferred from the aitken mode
+     zsumm(1:kproma,:,isoa_as) = paerml(1:kproma,:,isoa_as)*zfconm(1:kproma,:,iaccs) + &
+                                 paerml(1:kproma,:,isoa_ks)*(1._dp-zfconm(1:kproma,:,iaits))
+
+     ! Coarse mode: mass that stays in coarse mode plus mass transferred from accum. mode
+     zsumm(1:kproma,:,isoa_cs) = paerml(1:kproma,:,isoa_cs) + &
+                                 paerml(1:kproma,:,isoa_as)*(1._dp-zfconm(1:kproma,:,iaccs))
+
+     ! Store the SOA mass concentrations
+     paerml(1:kproma,:,isoa_ns) = zsumm(1:kproma,:,isoa_ns)
+     paerml(1:kproma,:,isoa_ks) = zsumm(1:kproma,:,isoa_ks)
+     paerml(1:kproma,:,isoa_as) = zsumm(1:kproma,:,isoa_as)
+     paerml(1:kproma,:,isoa_cs) = zsumm(1:kproma,:,isoa_cs)
+
+  END IF
+
+  ! ---- end HAMM7 SOA mass ----------------------------------------------------------------------------------
   
   ! ---- Black carbon (bc) and nonvolatile organic carbon (oc) mass ------------------------------------------
 
