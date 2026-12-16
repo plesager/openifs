@@ -3904,6 +3904,8 @@ END SUBROUTINE m7_concoag
                                 icoai,   iaits,   inucs,   iaccs,      &
                                 icoas
                                 !<<dod
+    USE mo_ham_m7ctl,     ONLY: isoa_ns => isoans, isoa_ks => isoaks, isoa_as => isoaas, &
+                                isoa_cs => isoacs, isoa_ki => isoaki
     USE mo_ham,           ONLY: nsoa, nsoaspec, naerocomp, sizeclass, nclass, nsol, lscond_org
     !>>dod deleted isoa_ix
     USE mo_ham_soa,       ONLY: soaprop
@@ -4130,6 +4132,14 @@ END SUBROUTINE m7_concoag
                        !<<dod
                     END IF
                  END DO
+              END IF
+              
+              ! HAMM7 SOA that stays in KI and moves to KS and AS (adapted from nsoa)
+              IF (lscond_org) THEN
+                 zsoamass = 1.E12_dp * pttn(jl,jk,isoa_ki)
+                 paerml(jl,jk,isoa_ki) = zaernt * zsoamass          ! Should this (and other ki tracers) also include zansq (KI-KI coagulation mass)?
+                 pa4delt(jl,jk,isoa_ks) = pbfract5(jl,jk,2)*zanli(jl,jk,iaiti) * zsoamass
+                 pa4delt(jl,jk,isoa_as) = pbfract5(jl,jk,3)*zanli(jl,jk,iaiti) * zsoamass
               END IF
 
            END IF
@@ -4437,6 +4447,19 @@ END SUBROUTINE m7_concoag
                        END IF
                     END DO
                  END IF
+                 
+                 ! HAMM7 SOA that stays in KS, AS and CS (adapted from nsoa)
+                 IF (lscond_org .AND. jclass > 1) THEN
+                    SELECT CASE(jclass)
+                    CASE(2)
+                       jn = isoa_ks
+                    CASE(3)
+                       jn = isoa_as
+                    CASE(4)
+                       jn = isoa_cs
+                    END SELECT
+                    paerml(jl,jk,jn) = (zaernt+zansq) * pttn(jl,jk,jn)*1.E12_dp
+                 END IF
 
                  !--- 2.3.3) Particle numbers:
  
@@ -4502,6 +4525,25 @@ END SUBROUTINE m7_concoag
                              !<<dod
                           END IF
                        END DO
+                    END IF
+                    
+                    ! HAMM7 SOA that stays in NS and moves to KS, AC and CS (adapted from sulfate)
+                    IF (lscond_org) THEN
+                       zsoamass = paerml(jl,jk,isoa_ns)/zansum*zanli(jl,jk,1)
+
+                       ! mass from NS to KS
+                       pa4delt(jl,jk,isoa_ks) = pa4delt(jl,jk,isoa_ks) + &
+                                                zsoamass * ( pbfract1(jl,jk,1) + pbfract1(jl,jk,4) )
+                       ! mass from NS to AS
+                       pa4delt(jl,jk,isoa_as) = pa4delt(jl,jk,isoa_as) + &
+                                                zsoamass * ( pbfract1(jl,jk,2) + pbfract1(jl,jk,5) )
+                       ! mass from NS to CS
+                       pa4delt(jl,jk,isoa_cs) = pa4delt(jl,jk,isoa_cs) + &
+                                                zsoamass * ( pbfract1(jl,jk,3) + pbfract1(jl,jk,6) )
+                       ! mass remaining in NS
+                       paerml(jl,jk,isoa_ns) = paerml(jl,jk,isoa_ns) - zsoamass *          &
+                                               ( pbfract1(jl,jk,1) + pbfract1(jl,jk,2) + pbfract1(jl,jk,3) + &
+                                                 pbfract1(jl,jk,4) + pbfract1(jl,jk,5) + pbfract1(jl,jk,6) )
                     END IF
  
                  !---  2.4.2) Transfer of mass from mode 2 to other modes:
@@ -4599,6 +4641,21 @@ END SUBROUTINE m7_concoag
                        END DO
                     END IF
                     !<<dod
+                    
+                    ! HAMM7 SOA that stays in KS and moves to AS and CS (adapted from nsoa)
+                    IF (lscond_org) THEN
+                       zsoamass = 1.E12_dp*pttn(jl,jk,isoa_ks)*zanli(jl,jk,2)
+                        
+                       ! mass from KS to AS
+                       pa4delt(jl,jk,isoa_as) = pa4delt(jl,jk,isoa_as) + &
+                                                zsoamass * ( pbfract2(jl,jk,2) + pbfract2(jl,jk,5) )
+                       ! mass from KS to CS
+                       pa4delt(jl,jk,isoa_cs) = pa4delt(jl,jk,isoa_cs) + &
+                                                zsoamass * ( pbfract2(jl,jk,3) + pbfract2(jl,jk,6) )
+                       ! mass from KS due to coag with KI remains in KS
+                       pa4delt(jl,jk,isoa_ks) = pa4delt(jl,jk,isoa_ks) + zsoamass * pbfract2(jl,jk,4)
+                    END IF
+                    
                  END IF             !---end IF jclass==1 / ELSIF jclass==2
               END IF             !---end IF pa < zmin_coag .AND. pb < zmin_coag / ELSE
            END IF            !---end IF sufficient particles
