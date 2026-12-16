@@ -3563,7 +3563,8 @@ SUBROUTINE m7_concoag (kproma,   kbdim,   klev, krow,               &
                           iaiti,   iacci,   icoai,           &
                           iaits,   iaccs,   icoas, cmin_aernl
   !>>dod soa
-  USE mo_ham,       ONLY: nsoa, nsoaspec, naerocomp, nclass
+  USE mo_ham_m7ctl, ONLY: isoa_ks => isoaks, isoa_ki => isoaki
+  USE mo_ham,       ONLY: nsoa, nsoaspec, naerocomp, nclass, lscond_org
   USE mo_ham_soa,   ONLY: soaprop
   !>>dod deleted isoa_ix
   USE mo_species,   ONLY: speclist
@@ -3704,6 +3705,7 @@ SUBROUTINE m7_concoag (kproma,   kbdim,   klev, krow,               &
         pa4delt(jl,jk,2)=pa4delt(jl,jk,2)+pso4_5(jl,jk)
         pa4delt(jl,jk,ibcks)=pa4delt(jl,jk,ibcks)+zcrit_5 * 1.E12_dp * pttn(jl,jk,ibcki)
         pa4delt(jl,jk,iocks)=pa4delt(jl,jk,iocks)+zcrit_5 * 1.E12_dp * pttn(jl,jk,iocki)
+        IF (lscond_org) pa4delt(jl,jk,isoa_ks)=pa4delt(jl,jk,isoa_ks)+zcrit_5 * 1.E12_dp * pttn(jl,jk,isoa_ki)
 
         !>>dod soa
         IF (nsoa ==1) THEN
@@ -3724,6 +3726,7 @@ SUBROUTINE m7_concoag (kproma,   kbdim,   klev, krow,               &
         
         paerml(jl,jk,ibcki)=paerml(jl,jk,ibcki)-zcrit_5 * 1.E12_dp * pttn(jl,jk,ibcki)
         paerml(jl,jk,iocki)=paerml(jl,jk,iocki)-zcrit_5 * 1.E12_dp * pttn(jl,jk,iocki)
+        IF (lscond_org) paerml(jl,jk,isoa_ki)=paerml(jl,jk,isoa_ki)-zcrit_5 * 1.E12_dp * pttn(jl,jk,isoa_ki)
 
         !>>dod soa
         IF (nsoa == 1) THEN
@@ -3901,12 +3904,12 @@ END SUBROUTINE m7_concoag
                                 icoai,   iaits,   inucs,   iaccs,      &
                                 icoas
                                 !<<dod
-    USE mo_ham,           ONLY: nsoa, nsoaspec, naerocomp, sizeclass, nclass,nsol
+    USE mo_ham,           ONLY: nsoa, nsoaspec, naerocomp, sizeclass, nclass, nsol, lscond_org
     !>>dod deleted isoa_ix
     USE mo_ham_soa,       ONLY: soaprop
     !<<dod
     USE mo_species,       ONLY: speclist
-    USE mo_ham_species,   ONLY: id_so4, id_bc, id_oc, id_du
+    USE mo_ham_species,   ONLY: id_so4, id_bc, id_oc, id_du, id_soa
     !<<dod
 #ifdef HAMMOZ
     !>>dod timers
@@ -4638,6 +4641,12 @@ END SUBROUTINE m7_concoag
      IF (jm > 0) paerml(1:kproma,:,jm)=paerml(1:kproma,:,jm)+pa4delt(1:kproma,:,jm) 
      jm = speclist(id_du)%iaerocomp(jclass)    !!mgs!!   im7table(jclass,id_du)
      IF (jm > 0) paerml(1:kproma,:,jm)=paerml(1:kproma,:,jm)+pa4delt(1:kproma,:,jm) 
+     
+     IF (lscond_org) THEN
+        ! HAMM7 SOA
+        jm = speclist(id_soa)%iaerocomp(jclass)
+        IF (jm > 0) paerml(1:kproma,:,jm)=paerml(1:kproma,:,jm)+pa4delt(1:kproma,:,jm)
+     END IF
      
      IF (nsoa == 1) THEN
         DO jm=1,nsoaspec
