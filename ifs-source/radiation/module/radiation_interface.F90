@@ -233,7 +233,7 @@ contains
 #endif
     use radiation_ifs_rrtm,       only : gas_optics
     use radiation_cloud_optics,   only : cloud_optics
-    use radiation_aerosol_optics, only : add_aerosol_optics, add_aerosol_aod_ssa_asym
+    use radiation_aerosol_optics, only : add_aerosol_optics
 
     ! Inputs
     integer, intent(in) :: ncol               ! number of columns
@@ -386,12 +386,6 @@ contains
           call add_aerosol_optics(nlev,istartcol,iendcol, &
                &  config, thermodynamics, gas, aerosol, & 
                &  od_lw, ssa_lw, g_lw, od_sw, ssa_sw, g_sw)
-
-          ! optical properties from aerosol model if provided
-          !call add_aerosol_aod_ssa_asym(ncol,nlev,istartcol,iendcol, &
-          !     &  config, aerosol, &
-          !     &  od_lw, ssa_lw, g_lw, od_sw, ssa_sw, g_sw)
-
         end if
       else
         g_sw = 0.0_jprb
