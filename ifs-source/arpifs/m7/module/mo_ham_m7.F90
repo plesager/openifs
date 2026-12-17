@@ -4145,7 +4145,9 @@ END SUBROUTINE m7_concoag
               ! HAMM7 SOA that stays in KI and moves to KS and AS (adapted from nsoa)
               IF (lscond_org) THEN
                  zsoamass = 1.E12_dp * pttn(jl,jk,isoa_ki)
-                 paerml(jl,jk,isoa_ki) = zaernt * zsoamass          ! Should this (and other ki tracers) also include zansq (KI-KI coagulation mass)?
+                 paerml(jl,jk,isoa_ki) = ( zaernt + zansq +                       &
+                                           pbfract5(jl,jk,1)*zanli(jl,jk,iaiti) ) * &
+                                           zsoamass
                  pa4delt(jl,jk,isoa_ks) = pbfract5(jl,jk,2)*zanli(jl,jk,iaiti) * zsoamass
                  pa4delt(jl,jk,isoa_as) = pbfract5(jl,jk,3)*zanli(jl,jk,iaiti) * zsoamass
               END IF
