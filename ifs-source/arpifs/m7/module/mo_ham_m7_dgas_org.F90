@@ -101,7 +101,8 @@ CONTAINS
     !       mass of organic condensing on the respective modes:
     DO jk = 1, klev
       DO jl = 1, kproma
-        lambda = 6.6E-8_dp
+        ! Mean free path of air [m] (Pruppacher & Klett, adapted from ham_prep_sedi in mo_ham_sedimentation.F90)
+        lambda = 6.6E-8_dp * (1.01325E+5_dp / papp1(jl,jk)) * (ptp1(jl,jk) / 293.15_dp)
         !
         !--- Calculate condensation sink and OA-mass of each mode
         !
