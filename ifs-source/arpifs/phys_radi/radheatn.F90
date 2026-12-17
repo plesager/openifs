@@ -107,7 +107,7 @@ USE YOMDYNCORE,ONLY : LAPE, RPLDARE
 USE YOERAD   , ONLY : TERAD
 USE SPP_MOD     , ONLY : TSPP_CONFIG
 USE SPP_GEN_MOD , ONLY : SPP_PERT
-USE MO_RAD_DOUBLECALL, ONLY : LRAD_DOUBLECALL
+USE MO_RAD_DOUBLECALL, ONLY : LRAD_DOUBLECALL, NDC_RAD
 
 IMPLICIT NONE
 
@@ -175,11 +175,11 @@ REAL(KIND=JPRB)   ,INTENT(IN),OPTIONAL    :: PNEB(KLON,KLEV)
 REAL(KIND=JPRB)   ,INTENT(IN),OPTIONAL    :: PAP(KLON,KLEV)
 REAL(KIND=JPRB)   ,INTENT(IN),OPTIONAL    :: PGP2DSPP(KLON, YDSPP_CONFIG%SM%NRFTOTAL)
 ! Double radiation call (MO_RAD_DOUBLECALL): fields without aerosol, in the order
-! TSR, TTR, TSRC, TTRC, SSR, STR, SSRC, STRC. PDC_RAD: last radiation call (SW as
-! transmissivity, LW in W m-2); PDC_FLX: net fluxes (W m-2) at this time step,
-! with the same updates as the first call
-REAL(KIND=JPRB)   ,INTENT(IN),OPTIONAL    :: PDC_RAD(KLON,8)
-REAL(KIND=JPRB)   ,INTENT(OUT),OPTIONAL   :: PDC_FLX(KLON,8)
+! TSR, TTR, TSRC, TTRC, SSR, STR, SSRC, STRC, SSRD, STRD, SSRDC, STRDC.
+! PDC_RAD: last radiation call (SW as transmissivity, LW in W m-2); PDC_FLX:
+! fluxes (W m-2) at this time step, with the same updates as the first call
+REAL(KIND=JPRB)   ,INTENT(IN),OPTIONAL    :: PDC_RAD(KLON,NDC_RAD)
+REAL(KIND=JPRB)   ,INTENT(OUT),OPTIONAL   :: PDC_FLX(KLON,NDC_RAD)
 !-----------------------------------------------------------------------
 
 REAL(KIND=JPRB) ::&
@@ -406,6 +406,9 @@ ENDIF
 IF (LRAD_DOUBLECALL .AND. PRESENT(PDC_RAD) .AND. PRESENT(PDC_FLX)) THEN
   PDC_FLX(KIDIA:KFDIA,2) = PDC_RAD(KIDIA:KFDIA,2) + PFRTH(KIDIA:KFDIA,1)      - PEMTD(KIDIA:KFDIA,1)
   PDC_FLX(KIDIA:KFDIA,6) = PDC_RAD(KIDIA:KFDIA,6) + PFRTH(KIDIA:KFDIA,KLEV+1) - PEMTD(KIDIA:KFDIA,KLEV+1)
+  ! Surface downward LW: same update as PFRTHD; clear sky unchanged, as PFRTHDC
+  PDC_FLX(KIDIA:KFDIA,10) = PDC_RAD(KIDIA:KFDIA,10) + PFRTHD(KIDIA:KFDIA) - SUM(PTRTHD(KIDIA:KFDIA,:),2)
+  PDC_FLX(KIDIA:KFDIA,12) = PDC_RAD(KIDIA:KFDIA,12)
 ENDIF
 
 !*         4.0.2     OPTIONAL UPDATE TO SHORTWAVE FLUXES
@@ -511,6 +514,13 @@ DO JL=KIDIA,KFDIA
   PFRSOD(JL)  = ZI0(JL)*PTRSOD(JL) *ZSWSURFSCALING(JL)  ! Surface downwelling
   PFRSODC(JL) = ZI0(JL)*PTRSODC(JL)*ZSWSURFSCALINGC(JL) ! ...clear-sky value
 ENDDO
+! Double radiation call: same scaling of the surface downwelling SW without aerosol
+IF (LRAD_DOUBLECALL .AND. PRESENT(PDC_RAD) .AND. PRESENT(PDC_FLX)) THEN
+  DO JL=KIDIA,KFDIA
+    PDC_FLX(JL,9)  = ZI0(JL)*PDC_RAD(JL,9) *ZSWSURFSCALING(JL)   ! SSRD
+    PDC_FLX(JL,11) = ZI0(JL)*PDC_RAD(JL,11)*ZSWSURFSCALINGC(JL)  ! SSRDC
+  ENDDO
+ENDIF
 
 
 ! Set surface solar flux to minimum value for stability in vertical

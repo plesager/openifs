@@ -1806,6 +1806,10 @@ DO JRL=1,RADGRID%NGPTOT,NRPROMA
       ZRGP(1:IL,IDCALL+5,IB) = ZDC_FLW (1:IL,KLEV+1)   ! surface net LW
       ZRGP(1:IL,IDCALL+6,IB) = ZDC_FSWC(1:IL,KLEV+1)   ! surface net SW, clear sky
       ZRGP(1:IL,IDCALL+7,IB) = ZDC_FLWC(1:IL,KLEV+1)   ! surface net LW, clear sky
+      ZRGP(1:IL,IDCALL+8,IB) = ZDC_FSWDN (1:IL)                  ! surface downward SW
+      ZRGP(1:IL,IDCALL+9,IB) = SUM(ZDC_FLWDN(1:IL,1:NLWOUT),2)   ! surface downward LW
+      ZRGP(1:IL,IDCALL+10,IB)= ZDC_FSWDNC(1:IL)                  ! surface downward SW, clear sky
+      ZRGP(1:IL,IDCALL+11,IB)= ZDC_FLWDNC(1:IL)                  ! surface downward LW, clear sky
 
     ENDIF
    ENDIF
@@ -2148,6 +2152,11 @@ DO JSTGLO=1,NGPTOT,NRPROMA
   ! clear-sky downwelling fluxes
   ZFRSOD(1:IL)  = MAX(ZFRSO(1:IL,KLEV+1), ZFRSOD(1:IL))
   ZFRSODC(1:IL) = MAX(ZSWFC(1:IL,KLEV+1), ZFRSODC(1:IL))
+  ! Double radiation call: same correction of the fluxes without aerosol
+  IF (LRAD_DOUBLECALL) THEN
+    ZRGP(1:IL,IDCALL+8 ,IB) = MAX(ZRGP(1:IL,IDCALL+4,IB), ZRGP(1:IL,IDCALL+8 ,IB))
+    ZRGP(1:IL,IDCALL+10,IB) = MAX(ZRGP(1:IL,IDCALL+6,IB), ZRGP(1:IL,IDCALL+10,IB))
+  ENDIF
 
   IF (LAPPROXLWUPDATE) THEN
     ZLWDERIVATIVE(1:IL,1:KLEV+1)&
@@ -2225,6 +2234,12 @@ DO JSTGLO=1,NGPTOT,NRPROMA
         ! Update the downwelling flux since some of the changed
         ! upwelling gets reflected back down
         ZFRSOD(JL) = ZNEWSWNETSURF / (1.0_JPRB - ZBROADBANDALBEDO)
+        ! Double radiation call: same relation for the downwelling flux
+        ! without aerosol, from its updated net flux (IDCALL+4, updated below)
+        IF (LRAD_DOUBLECALL) THEN
+          ZRGP(JL,IDCALL+8,IB) = (ZRGP(JL,IDCALL+4,IB) + ZSWNETCHANGE(JL)) &
+           &                   / (1.0_JPRB - ZBROADBANDALBEDO)
+        ENDIF
 
       ELSE
         ! Skipping profile due to unphysical fluxes

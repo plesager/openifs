@@ -8,15 +8,16 @@ MODULE MO_RAD_DOUBLECALL
 ! │ -------                                                                    │
 ! │   Double call of the radiation scheme: in RADINTG, RADIATION_SCHEME is     │
 ! │   called a second time with all aerosol set to zero. The net fluxes at    │
-! │   the top of the atmosphere (TOA) and at the surface of this second call  │
-! │   are accumulated in extra 2D fields (SD_X2), in the same way as the      │
-! │   standard accumulated radiative fluxes, with the same corrections:       │
-! │   local surface albedo (RADINTG), solar zenith angle and Manners update,  │
-! │   and longwave skin temperature update (RADHEATN), each applied with the  │
-! │   increment of the first call, next to the first call's correction.       │
+! │   the top of the atmosphere (TOA) and at the surface, and the surface     │
+! │   downward fluxes, of this second call are accumulated in extra 2D fields │
+! │   (SD_X2), in the same way as the standard accumulated radiative fluxes,  │
+! │   with the same corrections: local surface albedo (RADINTG), solar zenith │
+! │   angle, Manners update and surface scaling, and longwave skin            │
+! │   temperature update (RADHEATN), each applied with the increment of the   │
+! │   first call, next to the first call's correction.                        │
 ! │   The model itself only uses the first call (with aerosol), whose fluxes  │
 ! │   are in the standard output fields (TSR, TTR, TSRC, TTRC, SSR, STR,      │
-! │   SSRC, STRC).                                                             │
+! │   SSRC, STRC, SSRD, STRD, SSRDC, STRDC).                                  │
 ! │   The difference gives the instantaneous radiative effect of the aerosol  │
 ! │   (aerosol-radiation interaction only: clouds and cloud droplet radii are │
 ! │   the same in both calls).                                                │
@@ -27,8 +28,8 @@ MODULE MO_RAD_DOUBLECALL
 ! │                                                                            │
 ! │ Output fields (accumulated from the start of the run, J m-2) :             │
 ! │ ------------                                                               │
-! │   The NDC_RAD=8 fields are the LAST 8 extra 2D fields (SD_X2), i.e. the    │
-! │   fields NVXTR2-7 ... NVXTR2 (namelist NAMDPHY). GRIB codes and names      │
+! │   The NDC_RAD=12 fields are the LAST 12 extra 2D fields (SD_X2), i.e. the  │
+! │   fields NVXTR2-11 ... NVXTR2 (namelist NAMDPHY). GRIB codes and names     │
 ! │   are set with NVEXTR2GB and CVEXTR2 (namelist NAMPHYDS).                   │
 ! │      1 TOA net SW,                no aerosol                               │
 ! │      2 TOA net LW,                no aerosol                               │
@@ -38,7 +39,12 @@ MODULE MO_RAD_DOUBLECALL
 ! │      6 surface net LW,            no aerosol                               │
 ! │      7 surface net SW, clear sky, no aerosol                               │
 ! │      8 surface net LW, clear sky, no aerosol                               │
-! │   Fluxes are net downward (positive into the Earth system), as TSR/TTR.    │
+! │      9 surface downward SW,            no aerosol (as SSRD)                │
+! │     10 surface downward LW,            no aerosol (as STRD)                │
+! │     11 surface downward SW, clear sky, no aerosol (as SSRDC)               │
+! │     12 surface downward LW, clear sky, no aerosol (as STRDC)               │
+! │   Net fluxes are net downward (positive into the Earth system), as        │
+! │   TSR/TTR. Upward surface fluxes are downward minus net.                  │
 ! │                                                                            │
 ! │ Interface :                                                                │
 ! │ ---------                                                                  │
@@ -69,18 +75,21 @@ LOGICAL :: LRAD_DOUBLECALL = .FALSE.
 !*    Fields
 !     ------------------------------------------------------------------
 ! Number of fields: TOA and surface net SW, LW, SW clear sky, LW clear sky,
-! in this order (see above). In RADINTG they are the fields
-! IDCALL ... IDCALL+NDC_RAD-1 of the radiation buffer.
-INTEGER(KIND=JPIM), PARAMETER :: NDC_RAD = 8
+! then surface downward SW, LW, SW clear sky, LW clear sky, in this order
+! (see above). In RADINTG they are the fields IDCALL ... IDCALL+NDC_RAD-1 of
+! the radiation buffer.
+INTEGER(KIND=JPIM), PARAMETER :: NDC_RAD = 12
 
 ! Shortwave fields (kept as transmissivity)
 LOGICAL, PARAMETER :: LDC_SW(NDC_RAD) = (/ &
- & .TRUE., .FALSE., .TRUE., .FALSE., .TRUE., .FALSE., .TRUE., .FALSE. /)
+ & .TRUE., .FALSE., .TRUE., .FALSE., .TRUE., .FALSE., .TRUE., .FALSE., &
+ & .TRUE., .FALSE., .TRUE., .FALSE. /)
 
 ! Short names, for the printout
-CHARACTER(LEN=10), PARAMETER :: CDC_NAME(NDC_RAD) = (/ &
- & 'TSR_NOAER ', 'TTR_NOAER ', 'TSRC_NOAER', 'TTRC_NOAER', &
- & 'SSR_NOAER ', 'STR_NOAER ', 'SSRC_NOAER', 'STRC_NOAER' /)
+CHARACTER(LEN=11), PARAMETER :: CDC_NAME(NDC_RAD) = (/ &
+ & 'TSR_NOAER  ', 'TTR_NOAER  ', 'TSRC_NOAER ', 'TTRC_NOAER ', &
+ & 'SSR_NOAER  ', 'STR_NOAER  ', 'SSRC_NOAER ', 'STRC_NOAER ', &
+ & 'SSRD_NOAER ', 'STRD_NOAER ', 'SSRDC_NOAER', 'STRDC_NOAER' /)
 
 ! The fields are the extra 2D fields NDC_X2OFF+1 ... NDC_X2OFF+NDC_RAD
 INTEGER(KIND=JPIM) :: NDC_X2OFF = 0
@@ -126,14 +135,14 @@ IF (NDC_X2OFF < 0) THEN
   CALL ABOR1('RAD_DOUBLECALL_SETUP: NVXTR2 too small')
 ENDIF
 IF (LDEXTRAFIELDS .AND. NDC_X2OFF < 6) THEN
-  CALL ABOR1('RAD_DOUBLECALL_SETUP: LEXTRAFIELDS uses extra 2D fields 1-6, set NVXTR2 >= 14')
+  CALL ABOR1('RAD_DOUBLECALL_SETUP: LEXTRAFIELDS uses extra 2D fields 1-6, set NVXTR2 >= 18')
 ENDIF
 
 ALLOCATE(RDC_RAD(KPROMA*KGPBLKS, NDC_RAD))
 RDC_RAD(:,:) = 0.0_JPRB
 
 WRITE(UNIT=KULOUT,FMT='(A)') ' LRAD_DOUBLECALL: radiation called a second time without aerosol,'
-WRITE(UNIT=KULOUT,FMT='(A)') ' accumulated net fluxes without aerosol (J m-2) in the extra 2D fields:'
+WRITE(UNIT=KULOUT,FMT='(A)') ' accumulated fluxes without aerosol (J m-2) in the extra 2D fields:'
 DO JF = 1, NDC_RAD
   WRITE(UNIT=KULOUT,FMT='(''   extra 2D field '',I3,'' : '',A)') NDC_X2OFF+JF, CDC_NAME(JF)
 ENDDO
