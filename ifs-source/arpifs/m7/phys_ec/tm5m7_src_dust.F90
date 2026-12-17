@@ -238,7 +238,7 @@ REAL(KIND=JPRB)    :: ZEPSSNO, ZEPSARE
 REAL(KIND=JPRB)    :: ZREFSPD, ZRADREF, ZREFRAD
 REAL(KIND=JPRB)    :: ZAERDUB
 REAL(KIND=JPRB)    :: RDDUSRC(9)
-! hamm7: upper radius (um) of AER dust bin 3 that DU_CI can represent
+! hamm7: upper dry radius (um) of the AER dust bin 3 mass emitted into DU_CI (first choice)
 REAL(KIND=JPRB), PARAMETER :: ZRCUT_CI = 5.0_JPRB
 LOGICAL            :: LLDUST(KLON,12), LLPDUSTS(KLON)
 REAL(KIND=JPHOOK)  :: ZHOOK_HANDLE
@@ -1216,9 +1216,12 @@ RDDUSRC(1)=0.3_JPRB
 RDDUSRC(2)=0.8_JPRB
 RDDUSRC(3)=5.5_JPRB
 ! hamm7: AER bin 3 (r = 0.9-20 um) is tuned for AER's fast removal of very large particles.
-! DU_CI (mass median radius 1.75 um, sigma 2) only represents the r < 5 um part, so keep that
-! fraction of the bin mass (dM/dlnr assumed constant): ln(5/0.9)/ln(20/0.9) = 0.553,
-! i.e. 5.5 -> 3.04.
+! DU_CI (mass median radius 1.75 um, sigma 2) cannot represent the largest particles, so only
+! the part of the bin below ZRCUT_CI is kept. ZRCUT_CI = 5 um (dry radius, 10 um diameter) is
+! a first choice, not derived from DU_CI; with sigma 2 about 93% of the DU_CI mass is below it.
+! dM/dlnr is assumed constant within the bin: ln(5/0.9)/ln(20/0.9) = 0.553, i.e. 5.5 -> 3.04.
+! This is a simplification: emitted size distributions fall off steeply above r ~ 5 um, so it
+! may remove too much mass. The factor is sensitive to the cutoff (0.48, 0.55, 0.66 for 4, 5, 7 um).
 RDDUSRC(3) = RDDUSRC(3) * LOG(ZRCUT_CI/0.9_JPRB) / LOG(20._JPRB/0.9_JPRB)
 !-- default values are for use of 10-m wind as predictor for SS and DU
 !RFCTDU     = 1.0_JPRB
