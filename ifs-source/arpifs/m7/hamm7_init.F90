@@ -194,18 +194,23 @@ idt_icnc = idt_icnc_ham
 ! The component AOD output (YAEROUT(1) levels 34-39) assumes exactly these
 ! 6 aerosol species in this order, with water last. Stop if the species list
 ! changes (e.g. SOA species added), until the output layout is made general.
-IF (naerospec /= SIZE(CLAEROSPEC)) THEN
+IF (naerospec /= SIZE(CLAEROSPEC) .AND. naerospec /= SIZE(CLAEROSPEC)+1) THEN
    WRITE(int_str,'(I0)') naerospec
-   CALL ABOR1(' hamm7_init: component AOD output assumes 6 aerosol species, NAEROSPEC ='//TRIM(int_str))
+   CALL ABOR1(' hamm7_init: component AOD output assumes 6 aerosol species (+SOA), NAEROSPEC ='//TRIM(int_str))
 END IF
-DO j_spec = 1, naerospec
+IF (naerospec == SIZE(CLAEROSPEC)+1) THEN
+   IF (TRIM(speclist(aero_idx(naerospec))%shortname) /= 'SOA') CALL ABOR1( &
+     & ' hamm7_init: component AOD output expects SOA as species 7, found '// &
+     & TRIM(speclist(aero_idx(naerospec))%shortname))
+END IF
+DO j_spec = 1, SIZE(CLAEROSPEC)
    IF (TRIM(speclist(aero_idx(j_spec))%shortname) /= TRIM(CLAEROSPEC(j_spec))) THEN
       WRITE(int_str,'(I0)') j_spec
       CALL ABOR1(' hamm7_init: component AOD output expects aerosol species '//TRIM(CLAEROSPEC(j_spec))// &
         & ' at position '//TRIM(int_str)//', found '//TRIM(speclist(aero_idx(j_spec))%shortname))
    END IF
 END DO
-IF (aero_idx(naerospec) /= id_wat) CALL ABOR1(' hamm7_init: component AOD output expects aerosol water last')
+IF (aero_idx(SIZE(CLAEROSPEC)) /= id_wat) CALL ABOR1(' hamm7_init: component AOD output expects aerosol water as species 6')
 
 !<--eehol: initialize index lists for OIFS and HAM
 znclass = nclass
