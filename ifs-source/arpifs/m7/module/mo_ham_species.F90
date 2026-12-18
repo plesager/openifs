@@ -443,10 +443,10 @@ MODULE mo_ham_species
                       mw           = 180._dp,             &
                       tsubmname   = 'HAM',                &
                       itrtype      = itrprog,             &
-                      density      = 2000._dp,            &
+                      density      = 1300._dp,            &
                       iaerorad     = iradoc,              &
                       lwatsol      = .TRUE.,              &  
-                      kappa        = 0.06_dp,             &
+                      kappa        = 0.1_dp,             &
                       ldrydep      = .TRUE.,              &
                       lwetdep      = .TRUE.,              &   
                       idx          = id_soa                   )
