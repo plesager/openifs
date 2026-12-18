@@ -18,7 +18,7 @@ MODULE mo_advection
 
   INTEGER, PARAMETER :: no_advection    = 0
   INTEGER :: iadvec
-  !xINTEGER :: tpcore
-  INTEGER, PARAMETER :: tpcore = 3
+  !INTEGER :: tpcore
+  INTEGER, PARAMETER :: tpcore = 3 !from ECHAM
   
 END MODULE mo_advection
