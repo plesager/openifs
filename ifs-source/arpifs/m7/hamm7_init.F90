@@ -2,7 +2,7 @@
 ! (C) Copyright 2026- KNMI.
 ! This software is licensed under the terms of the Apache Licence Version 2.0
 ! which can be obtained at http://www.apache.org/licenses/LICENSE-2.0.
-SUBROUTINE hamm7_init(YGFL, YRRIP, CHEM_SCHEME)
+SUBROUTINE hamm7_init(YGFL, YRRIP, CHEM_SCHEME, LHAMSOA)
 
 ! ╭────────────────────────────────────────────────────────────────────────────╮
 ! │                                                      (updated 14-MAY-2024) │
@@ -68,7 +68,11 @@ USE MO_HAM, ONLY:     &
      aerocomp,        & ! aerosol compounds by size class in HAM
      naerocomp,       & ! amount of aerosol mass tracers in HAM
      subm_gasspec,    & ! gas phase species in HAM
-     subm_ngasspec      ! number of gas phase species in HAM
+     subm_ngasspec,   & ! number of gas phase species in HAM
+     lscond_org         ! switch for SOA
+
+USE YOMM7CTL, ONLY: YRM7CTL
+USE MO_HAM_M7CTL, ONLY: nonucl
 
 USE OIFS_to_HAM, ONLY: init_ind_oifs_ham, &  ! init index list for OIFS and HAM
    &                   ind_oifs_ham          ! index list type
@@ -116,7 +120,6 @@ USE MO_ACTIV,   &
 USE MO_PARAM_SWITCHES, &
      ONLY: ncd_activ, nactivpdf, lcdnc_progn
 
-
 IMPLICIT NONE
 TYPE(TYPE_GFLD), INTENT(IN)    :: YGFL
 TYPE(TRIP),      INTENT(IN)    :: YRRIP
@@ -138,10 +141,19 @@ LOGICAL, PARAMETER :: LLDEBUG=.FALSE.                  ! Debug flag
 
 REAL(KIND=JPHOOK) :: ZHOOK_HANDLE                      ! return status
 
+LOGICAL :: LHAMSOA
+
 !----------------------------------------------------------------------
 !*       1.0   EXECUTABLE CODE
 !              ---------------
 !ASSOCIATE(NACTAERO=>YGFL%NACTAERO, LAERCHEM=>YGFL%LAERCHEM)
+
+! Updating HAM SOA switch according to OpenIFS SOA switch.
+lscond_org = LHAMSOA
+
+! Organic nucleation scheme
+nonucl = YRM7CTL%NONUCL
+WRITE(NULOUT,*) 'nonucl = ', nonucl
 
 IF (LHOOK) CALL DR_HOOK('HAMM7_INIT',0,ZHOOK_HANDLE)
 
@@ -182,18 +194,23 @@ idt_icnc = idt_icnc_ham
 ! The component AOD output (YAEROUT(1) levels 34-39) assumes exactly these
 ! 6 aerosol species in this order, with water last. Stop if the species list
 ! changes (e.g. SOA species added), until the output layout is made general.
-IF (naerospec /= SIZE(CLAEROSPEC)) THEN
+IF (naerospec /= SIZE(CLAEROSPEC) .AND. naerospec /= SIZE(CLAEROSPEC)+1) THEN
    WRITE(int_str,'(I0)') naerospec
-   CALL ABOR1(' hamm7_init: component AOD output assumes 6 aerosol species, NAEROSPEC ='//TRIM(int_str))
+   CALL ABOR1(' hamm7_init: component AOD output assumes 6 aerosol species (+SOA), NAEROSPEC ='//TRIM(int_str))
 END IF
-DO j_spec = 1, naerospec
+IF (naerospec == SIZE(CLAEROSPEC)+1) THEN
+   IF (TRIM(speclist(aero_idx(naerospec))%shortname) /= 'SOA') CALL ABOR1( &
+     & ' hamm7_init: component AOD output expects SOA as species 7, found '// &
+     & TRIM(speclist(aero_idx(naerospec))%shortname))
+END IF
+DO j_spec = 1, SIZE(CLAEROSPEC)
    IF (TRIM(speclist(aero_idx(j_spec))%shortname) /= TRIM(CLAEROSPEC(j_spec))) THEN
       WRITE(int_str,'(I0)') j_spec
       CALL ABOR1(' hamm7_init: component AOD output expects aerosol species '//TRIM(CLAEROSPEC(j_spec))// &
         & ' at position '//TRIM(int_str)//', found '//TRIM(speclist(aero_idx(j_spec))%shortname))
    END IF
 END DO
-IF (aero_idx(naerospec) /= id_wat) CALL ABOR1(' hamm7_init: component AOD output expects aerosol water last')
+IF (aero_idx(SIZE(CLAEROSPEC)) /= id_wat) CALL ABOR1(' hamm7_init: component AOD output expects aerosol water as species 6')
 
 !<--eehol: initialize index lists for OIFS and HAM
 znclass = nclass
