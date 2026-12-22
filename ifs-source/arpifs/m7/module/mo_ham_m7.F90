@@ -61,6 +61,7 @@ MODULE mo_ham_m7
 
   USE mo_kind,          ONLY: dp, THRESHOLD
   USE parkind1,         ONLY: JPRD
+  USE mo_ham_m7_dgas_org,  ONLY: m7_dgas_org
   
   IMPLICIT NONE
 
@@ -169,7 +170,8 @@ SUBROUTINE m7(kproma, kbdim,   klev, krow, &
               pm6rp,  pm6dry,  prhop, pww, &
               pipr,   paclc,               &
               pdz,    pgrvol, ppbl,        &
-              zout3, pforest, pout_dnuc)
+              zout3, zelvoc, zsvoc,        &
+              pforest, pout_dnuc)
   !
   ! Authors:
   ! ---------
@@ -235,7 +237,7 @@ SUBROUTINE m7(kproma, kbdim,   klev, krow, &
   USE mo_ham_m7_nucl_diag, ONLY: sample_nucl_statistics
 #endif
   !>>dod soa
-  USE mo_ham,            ONLY: nsoa, naerocomp, nclass, nsol, lscond, lscoag
+  USE mo_ham,            ONLY: nsoa, naerocomp, nclass, nsol, lscond, lscond_org, lscoag
   !<<dod
 #ifdef HAMMOZ
   !>>dod timers
@@ -284,6 +286,7 @@ SUBROUTINE m7(kproma, kbdim,   klev, krow, &
              pdz(kbdim,klev),            & ! layer thickness for diagnostics [m]
              pgrvol(kbdim,klev),         & ! grid box volume for diagnostics [m-3]
              ppbl(kbdim)                   ! Planetary boundary layer top level
+  REAL(dp):: zelvoc(kbdim,klev), zsvoc(kbdim,klev) ! ELVOC and SVOC
 REAL(dp), OPTIONAL :: pforest    (kbdim)   ! forest fraction
 REAL(dp), OPTIONAL ::   pout_dnuc(kbdim,klev,5)
 
@@ -422,7 +425,7 @@ REAL(dp), OPTIONAL ::   pout_dnuc(kbdim,klev,5)
   IF (nsnucl+nonucl.gt.0) CALL m7_nuck(kproma,  kbdim,  klev,   krow,          &
                                        papp1,   ptp1,   prhp1,  paclc,   pipr, &
                                        pso4g,   zcs,    zanew,  za4delt, pdz, ppbl, &
-                                       pforest, pout_dnuc)
+                                       zelvoc,  pforest, pout_dnuc)
 #ifdef HAMMOZ
   !>>dod timers
   IF (ltimer) THEN
@@ -519,6 +522,12 @@ REAL(dp), OPTIONAL ::   pout_dnuc(kbdim,klev,5)
      CALL m7_dconc(kproma, kbdim, klev, krow, paerml, paernl, pm6dry)
      
   END IF
+
+  IF (lscond_org) THEN
+     CALL m7_dgas_org(kproma, kbdim, klev,  zelvoc, zsvoc,  paerml, paernl, &
+     ptp1,   papp1, pm6rp)
+  END IF
+
    do jclass=1,nclass
      zout3(1:kproma,KLEV,nclass+naerocomp+jclass)=paernl(1:kproma,klev,jclass)
   end do
@@ -2105,7 +2114,7 @@ END SUBROUTINE m7_prod_cond
 SUBROUTINE m7_nuck(kproma,  kbdim,  klev,   krow,          &
                    papp1,   ptp1,   prhp1,  paclc,   pipr, &
                    ph2so4,  pcs,    panew,  pa4delt, pdz,  &
-                   ppbl, pforest, pout_dnuc)
+                   ppbl,    zelvoc, pforest, pout_dnuc)
   ! 
   ! Authors:
   ! --------
@@ -2170,7 +2179,7 @@ SUBROUTINE m7_nuck(kproma,  kbdim,  klev,   krow,          &
   USE mo_ham_m7ctl,    ONLY: nsnucl, nonucl
   USE mo_ham,          ONLY: naerocomp, mw_so4
   USE mo_ham_m7_nucl,  ONLY: nucl_vehkamaeki, nucl_kazil_lovejoy, &
-       nucl_activation, nucl_kinetic
+       nucl_activation, nucl_kinetic, nucl_org
 #ifdef HAMMOZ
   USE mo_time_control, ONLY: delta_time
   USE mo_ham_streams,  ONLY: d_nuc_so4
@@ -2218,8 +2227,10 @@ SUBROUTINE m7_nuck(kproma,  kbdim,  klev,   krow,          &
   
   REAL(dp):: znucrate                    ! Total nucleation (particle formation) rate
   REAL(dp):: zsnucloss                   ! Total H2SO4(g) loss due to nucleation
+  REAL(dp) :: zelvoc(kbdim,klev)         ! ELVOC concentration
+
   ! Initialisations
-  
+
   ztmst = time_step_len
   
   zqtmst = 1.0_dp/ztmst
@@ -2263,6 +2274,8 @@ SUBROUTINE m7_nuck(kproma,  kbdim,  klev,   krow,          &
     CALL nucl_activation(kproma,kbdim,klev,zh2so4_cf0,forest(:,krow),ppbl,zonrate,zons)
   ELSEIF (nonucl == 2) THEN
     CALL nucl_kinetic(kproma,kbdim,klev,zh2so4_cf0,forest(:,krow),ppbl,zonrate,zons)
+  ELSEIF (nonucl == 3) THEN
+    CALL nucl_org(kproma,kbdim,klev,zh2so4_cf0,ppbl,zonrate,ZELVOC, zons)
   ELSE
     zons(1:kproma,:)    = 0.0_dp
     zonrate(1:kproma,:) = 0.0_dp
@@ -2273,6 +2286,8 @@ SUBROUTINE m7_nuck(kproma,  kbdim,  klev,   krow,          &
     CALL nucl_activation(kproma,kbdim,klev,zh2so4_cf0,pforest(1:kproma),ppbl,zonrate,zons)
   ELSEIF (nonucl == 2) THEN
     CALL nucl_kinetic(kproma,kbdim,klev,zh2so4_cf0,pforest(1:kproma),ppbl,zonrate,zons)
+  ELSEIF (nonucl == 3) THEN
+    CALL nucl_org(kproma,kbdim,klev,zh2so4_cf0,ppbl,zonrate,ZELVOC, zons)
   ELSE
     zons(1:kproma,:)    = 0.0_dp
     zonrate(1:kproma,:) = 0.0_dp
@@ -2309,6 +2324,7 @@ SUBROUTINE m7_nuck(kproma,  kbdim,  klev,   krow,          &
         
         ! Calculate the new grid box averaged gas phase H2SO4 concentration:
         ph2so4(jl,jk) = ph2so4(jl,jk)-pa4delt(jl,jk,1)
+        
 #ifdef HAMMOZ
         ! Vertically integrate the mass of nucleated sulfate for diagnostics;
         ! convert [molec. cm-3] to [kg(S04) m-2]:
@@ -2801,11 +2817,15 @@ SUBROUTINE m7_dconc(kproma, kbdim, klev, krow, paerml, paernl, pm6dry)
                             cmin_aernl, cminrad
   USE mo_physical_constants, ONLY: avo
   USE mo_math_constants,     ONLY: pi
-  USE mo_ham,         ONLY: naerocomp, aerocomp, nsoaspec, nsoa, sizeclass, nclass, nsol
+  USE mo_ham,         ONLY: naerocomp, aerocomp, nsoaspec, nsoa, sizeclass, nclass, nsol, lscond_org
   !>>dod replaced isoa_ix
   USE mo_species,     ONLY: speclist
   USE mo_ham_soa,     ONLY: soaprop
+  USE mo_ham_species, ONLY: id_soa
   !<<dod
+  ! HAM-M7 SOA. Renamed because nsoa=1 uses the original names
+  USE mo_ham_m7ctl,   ONLY: isoa_ns => isoans, isoa_ks => isoaks, &
+                            isoa_as => isoaas, isoa_cs => isoacs
 
   IMPLICIT NONE
 
@@ -2911,9 +2931,14 @@ SUBROUTINE m7_dconc(kproma, kbdim, klev, krow, paerml, paernl, pm6dry)
 
         ztotvmr(1:kproma,:) = paerml(1:kproma,:,iso4as)*zfacso4v + &
                               zfac2cgs*(paerml(1:kproma,:,ibcas)/dbc+paerml(1:kproma,:,iocas)/doc+  &
-                                         paerml(1:kproma,:,issas)/dnacl+paerml(1:kproma,:,iduas)/ddust) 
-
+                                         paerml(1:kproma,:,issas)/dnacl+paerml(1:kproma,:,iduas)/ddust)
      END SELECT
+     
+     IF (lscond_org) THEN
+        iaero = speclist(id_soa)%iaerocomp(jclass)
+        ztotmass(1:kproma,:) = ztotmass(1:kproma,:) + zfac2cgs*paerml(1:kproma,:,iaero)
+        ztotvmr(1:kproma,:)  = ztotvmr(1:kproma,:)  + zfac2cgs*paerml(1:kproma,:,iaero)/doc
+     END IF
 
      !--- Add SOA for all modes
 
@@ -2927,7 +2952,7 @@ SUBROUTINE m7_dconc(kproma, kbdim, klev, krow, paerml, paernl, pm6dry)
                                  zfac2cgs*paerml(1:kproma,:,iaero)/zdens
         END DO
      END IF
-
+     
      !--- Set minimum radius and maximum radius:
 
      zr1 = crdiv(jclass)     
@@ -3146,7 +3171,7 @@ SUBROUTINE m7_dconc(kproma, kbdim, klev, krow, paerml, paernl, pm6dry)
   END IF
 
   ! ---- end SOA mass ----------------------------------------------------------------------------------------
-  
+
   ! ---- Black carbon (bc) and nonvolatile organic carbon (oc) mass ------------------------------------------
 
   ! Aitken mode: mass that stays in aitken mode 
@@ -3184,6 +3209,26 @@ SUBROUTINE m7_dconc(kproma, kbdim, klev, krow, paerml, paernl, pm6dry)
   !end csld
   ! ---- end black carbon (bc) and nonvolatile organic carbon (oc) mass --------------------------------------
 
+  ! ---- HAMM7 SOA mass --------------------------------------------------------------------------------------
+  IF (lscond_org) THEN
+     ! Nucleation mode: mass that stays in nucl. mode
+     zsumm(1:kproma,:,isoa_ns) = paerml(1:kproma,:,isoa_ns)*zfconm(1:kproma,:,inucs)
+     ! Aitken mode: mass that stays in aitken mode plus mass transferred from the nucl. mode
+     zsumm(1:kproma,:,isoa_ks) = paerml(1:kproma,:,isoa_ks)*zfconm(1:kproma,:,iaits) + &
+                                 paerml(1:kproma,:,isoa_ns)*(1._dp-zfconm(1:kproma,:,inucs))
+     ! Accumulation mode: mass that stays in accum. mode plus mass transferred from the aitken mode
+     zsumm(1:kproma,:,isoa_as) = paerml(1:kproma,:,isoa_as)*zfconm(1:kproma,:,iaccs) + &
+                                 paerml(1:kproma,:,isoa_ks)*(1._dp-zfconm(1:kproma,:,iaits))
+     ! Coarse mode: mass that stays in coarse mode plus mass transferred from accum. mode
+     zsumm(1:kproma,:,isoa_cs) = paerml(1:kproma,:,isoa_cs) + &
+                                 paerml(1:kproma,:,isoa_as)*(1._dp-zfconm(1:kproma,:,iaccs))
+     ! Store the final mass concentrations
+     paerml(1:kproma,:,isoa_ns) = zsumm(1:kproma,:,isoa_ns)
+     paerml(1:kproma,:,isoa_ks) = zsumm(1:kproma,:,isoa_ks)
+     paerml(1:kproma,:,isoa_as) = zsumm(1:kproma,:,isoa_as)
+     paerml(1:kproma,:,isoa_cs) = zsumm(1:kproma,:,isoa_cs)
+  END IF
+  ! ---- end HAMM7 SOA mass ----------------------------------------------------------------------------------
 
   ! ---- sea salt and dust mass ------------------------------------------------------------------------------
 
@@ -3493,7 +3538,8 @@ SUBROUTINE m7_concoag (kproma,   kbdim,   klev, krow,               &
                           iaiti,   iacci,   icoai,           &
                           iaits,   iaccs,   icoas, cmin_aernl
   !>>dod soa
-  USE mo_ham,       ONLY: nsoa, nsoaspec, naerocomp, nclass
+  USE mo_ham_m7ctl, ONLY: isoa_ks => isoaks, isoa_ki => isoaki
+  USE mo_ham,       ONLY: nsoa, nsoaspec, naerocomp, nclass, lscond_org
   USE mo_ham_soa,   ONLY: soaprop
   !>>dod deleted isoa_ix
   USE mo_species,   ONLY: speclist
@@ -3634,6 +3680,7 @@ SUBROUTINE m7_concoag (kproma,   kbdim,   klev, krow,               &
         pa4delt(jl,jk,2)=pa4delt(jl,jk,2)+pso4_5(jl,jk)
         pa4delt(jl,jk,ibcks)=pa4delt(jl,jk,ibcks)+zcrit_5 * 1.E12_dp * pttn(jl,jk,ibcki)
         pa4delt(jl,jk,iocks)=pa4delt(jl,jk,iocks)+zcrit_5 * 1.E12_dp * pttn(jl,jk,iocki)
+        IF (lscond_org) pa4delt(jl,jk,isoa_ks)=pa4delt(jl,jk,isoa_ks)+zcrit_5 * 1.E12_dp * pttn(jl,jk,isoa_ki)
 
         !>>dod soa
         IF (nsoa ==1) THEN
@@ -3654,6 +3701,7 @@ SUBROUTINE m7_concoag (kproma,   kbdim,   klev, krow,               &
         
         paerml(jl,jk,ibcki)=paerml(jl,jk,ibcki)-zcrit_5 * 1.E12_dp * pttn(jl,jk,ibcki)
         paerml(jl,jk,iocki)=paerml(jl,jk,iocki)-zcrit_5 * 1.E12_dp * pttn(jl,jk,iocki)
+        IF (lscond_org) paerml(jl,jk,isoa_ki)=paerml(jl,jk,isoa_ki)-zcrit_5 * 1.E12_dp * pttn(jl,jk,isoa_ki)
 
         !>>dod soa
         IF (nsoa == 1) THEN
@@ -3831,12 +3879,14 @@ END SUBROUTINE m7_concoag
                                 icoai,   iaits,   inucs,   iaccs,      &
                                 icoas
                                 !<<dod
-    USE mo_ham,           ONLY: nsoa, nsoaspec, naerocomp, sizeclass, nclass,nsol
+    USE mo_ham_m7ctl,     ONLY: isoa_ns => isoans, isoa_ks => isoaks, isoa_as => isoaas, &
+                                isoa_cs => isoacs, isoa_ki => isoaki
+    USE mo_ham,           ONLY: nsoa, nsoaspec, naerocomp, sizeclass, nclass, nsol, lscond_org
     !>>dod deleted isoa_ix
     USE mo_ham_soa,       ONLY: soaprop
     !<<dod
     USE mo_species,       ONLY: speclist
-    USE mo_ham_species,   ONLY: id_so4, id_bc, id_oc, id_du
+    USE mo_ham_species,   ONLY: id_so4, id_bc, id_oc, id_du, id_soa
     !<<dod
 #ifdef HAMMOZ
     !>>dod timers
@@ -3914,6 +3964,8 @@ END SUBROUTINE m7_concoag
   !<<dod
 
   REAL(dp):: zm6rp(nclass), zcrtcst(nclass)
+  
+  REAL(dp) :: zsoasum, zsoaav1    ! HAMM7 SOA in the nucleation mode (total, and per particle)
 
   ! Auxiliary variables: 
  
@@ -4024,7 +4076,8 @@ END SUBROUTINE m7_concoag
                                     pttn(jl,jk,ibcki) * 1.e12_dp
               paerml(jl,jk,iocki) = ( zaernt + zansq + pbfract5(jl,jk,1)*zanli(jl,jk,iaiti) ) * &
                                     pttn(jl,jk,iocki) * 1.e12_dp
-
+              IF (lscond_org) paerml(jl,jk,isoa_ki) = ( zaernt + zansq + pbfract5(jl,jk,1)*zanli(jl,jk,iaiti) ) * &
+                                    pttn(jl,jk,isoa_ki) * 1.e12_dp
              
               !--- 1.2.4) Change the numbers of the insoluble aitken mode due to 
               !           intra-modal coagulation:
@@ -4039,8 +4092,10 @@ END SUBROUTINE m7_concoag
  
               pa4delt(jl,jk,ibcks)=pbfract5(jl,jk,2)*zanli(jl,jk,iaiti)*pttn(jl,jk,ibcki)*1.e12_dp
               pa4delt(jl,jk,iocks)=pbfract5(jl,jk,2)*zanli(jl,jk,iaiti)*pttn(jl,jk,iocki)*1.e12_dp
+              IF (lscond_org) pa4delt(jl,jk,isoa_ks)=pbfract5(jl,jk,2)*zanli(jl,jk,iaiti)*pttn(jl,jk,isoa_ki)*1.e12_dp
               pa4delt(jl,jk,ibcas)=pbfract5(jl,jk,3)*zanli(jl,jk,iaiti)*pttn(jl,jk,ibcki)*1.e12_dp
               pa4delt(jl,jk,iocas)=pbfract5(jl,jk,3)*zanli(jl,jk,iaiti)*pttn(jl,jk,iocki)*1.e12_dp
+              IF (lscond_org) pa4delt(jl,jk,isoa_as)=pbfract5(jl,jk,3)*zanli(jl,jk,iaiti)*pttn(jl,jk,isoa_ki)*1.e12_dp
  
               IF (nsoa == 1) THEN
                  DO jm=1,nsoaspec
@@ -4066,7 +4121,6 @@ END SUBROUTINE m7_concoag
                     END IF
                  END DO
               END IF
-
            END IF
         END IF
      END DO
@@ -4086,7 +4140,8 @@ END SUBROUTINE m7_concoag
            IF (jclass .EQ. 1) THEN 
               zansum=paernl(jl,jk,jclass)+panew(jl,jk) 
               za4sum=paerml(jl,jk,jclass)+pa4delt(jl,jk,1)
-
+              IF (lscond_org) zsoasum=paerml(jl,jk,isoa_ns)+pa4delt(jl,jk,isoa_ns)
+              
            !--- Others:
            ELSE 
               zansum=paernl(jl,jk,jclass) 
@@ -4104,6 +4159,7 @@ END SUBROUTINE m7_concoag
               
               IF (jclass.EQ.1) THEN 
                  za4av1(jl,jk)=za4av 
+                 IF (lscond_org) zsoaav1=zsoasum/zansum
               ELSE IF (jclass.EQ.2) THEN 
                  za4av2(jl,jk)=za4av 
               END IF
@@ -4117,6 +4173,7 @@ END SUBROUTINE m7_concoag
                  IF(jclass.EQ.1) THEN 
                     paerml(jl,jk,iso4ns)=za4sum
                     paernl(jl,jk,inucs)=zansum
+                    IF (lscond_org) paerml(jl,jk,isoa_ns)=zsoasum
 
                  END IF 
  
@@ -4350,16 +4407,21 @@ END SUBROUTINE m7_concoag
  
                  !--- 2.3.2) Change mass of the carbon compounds:
 
-                 IF (jclass.EQ.2) THEN 
+                 IF (jclass.EQ.1) THEN
+                    IF (lscond_org) paerml(jl,jk,isoa_ns)=(zaernt+zansq)*zsoaav1
+                 ELSE IF (jclass.EQ.2) THEN
                     paerml(jl,jk,ibcks)=(zaernt+zansq)*pttn(jl,jk,ibcks)*1.E12_dp
                     paerml(jl,jk,iocks)=(zaernt+zansq)*pttn(jl,jk,iocks)*1.E12_dp
-                 ELSE IF (jclass.EQ.3) THEN 
+                    IF (lscond_org) paerml(jl,jk,isoa_ks)=(zaernt+zansq)*pttn(jl,jk,isoa_ks)*1.E12_dp
+                 ELSE IF (jclass.EQ.3) THEN
                     paerml(jl,jk,ibcas)=(zaernt+zansq)*pttn(jl,jk,ibcas)*1.E12_dp
                     paerml(jl,jk,iocas)=(zaernt+zansq)*pttn(jl,jk,iocas)*1.E12_dp
-                 ELSE IF (jclass.EQ.4) THEN 
+                    IF (lscond_org) paerml(jl,jk,isoa_as)=(zaernt+zansq)*pttn(jl,jk,isoa_as)*1.E12_dp
+                 ELSE IF (jclass.EQ.4) THEN
                     paerml(jl,jk,ibccs)=(zaernt+zansq)*pttn(jl,jk,ibccs)*1.E12_dp
                     paerml(jl,jk,ioccs)=(zaernt+zansq)*pttn(jl,jk,ioccs)*1.E12_dp
-                 END IF 
+                    IF (lscond_org) paerml(jl,jk,isoa_cs)=(zaernt+zansq)*pttn(jl,jk,isoa_cs)*1.E12_dp
+                 END IF
 
                  IF (nsoa == 1) THEN
                     DO jm=1,nsoaspec
@@ -4387,26 +4449,32 @@ END SUBROUTINE m7_concoag
                     ! Mass from 1 to 2: 
  
                     pa4delt(jl,jk,iso4ks)=pbfract1(jl,jk,1)*zanli(jl,jk,1)*za4av 
+                    IF (lscond_org) pa4delt(jl,jk,isoa_ks)=pa4delt(jl,jk,isoa_ks)+pbfract1(jl,jk,1)*zanli(jl,jk,1)*zsoaav1
 
                     ! Mass from 1 to 2 due to coag. with 5:
  
                     pa4delt(jl,jk,iso4ks)=pa4delt(jl,jk,iso4ks)+pbfract1(jl,jk,4)*zanli(jl,jk,1)*za4av 
+                    IF (lscond_org) pa4delt(jl,jk,isoa_ks)=pa4delt(jl,jk,isoa_ks)+pbfract1(jl,jk,4)*zanli(jl,jk,1)*zsoaav1
   
                     ! Mass from 1 to 3:
  
                     pa4delt(jl,jk,iso4as)=pbfract1(jl,jk,2)*zanli(jl,jk,1)*za4av 
+                    IF (lscond_org) pa4delt(jl,jk,isoa_as)=pa4delt(jl,jk,isoa_as)+pbfract1(jl,jk,2)*zanli(jl,jk,1)*zsoaav1
 
                     ! Mass from 1 to 3 due to coag. with 6:
  
                     pa4delt(jl,jk,iso4as)=pa4delt(jl,jk,iso4as)+pbfract1(jl,jk,5)*zanli(jl,jk,1)*za4av 
+                    IF (lscond_org) pa4delt(jl,jk,isoa_as)=pa4delt(jl,jk,isoa_as)+pbfract1(jl,jk,5)*zanli(jl,jk,1)*zsoaav1
 
                     ! Mass from 1 to 4: 
  
                     pa4delt(jl,jk,iso4cs)=pbfract1(jl,jk,3)*zanli(jl,jk,1)*za4av 
+                    IF (lscond_org) pa4delt(jl,jk,isoa_cs)=pbfract1(jl,jk,3)*zanli(jl,jk,1)*zsoaav1
 
                     ! Mass from 1 to 4 due to coag. with 7:
  
                     pa4delt(jl,jk,iso4cs)=pa4delt(jl,jk,iso4cs)+pbfract1(jl,jk,6)*zanli(jl,jk,1)*za4av 
+                    IF (lscond_org) pa4delt(jl,jk,isoa_cs)=pa4delt(jl,jk,isoa_cs)+pbfract1(jl,jk,6)*zanli(jl,jk,1)*zsoaav1
 
                     IF (nsoa == 1 .AND. sizeclass(inucs)%lsoainclass) THEN
                        DO jm=1,nsoaspec
@@ -4453,6 +4521,8 @@ END SUBROUTINE m7_concoag
                                          pbfract2(jl,jk,2)*zbcmass
                     pa4delt(jl,jk,iocas)=pa4delt(jl,jk,iocas)+                                & 
                                          pbfract2(jl,jk,2)*zocmass
+                    IF (lscond_org) pa4delt(jl,jk,isoa_as)=pa4delt(jl,jk,isoa_as)+                            &
+                                         pbfract2(jl,jk,2)*zanli(jl,jk,2)*pttn(jl,jk,isoa_ks)*1.E12_dp
   
                     ! Mass from 2 to 3 due to coag. with 6: 
  
@@ -4461,6 +4531,8 @@ END SUBROUTINE m7_concoag
                                          pbfract2(jl,jk,5)*zbcmass
                     pa4delt(jl,jk,iocas)=pa4delt(jl,jk,iocas)+                                & 
                                          pbfract2(jl,jk,5)*zocmass
+                    IF (lscond_org) pa4delt(jl,jk,isoa_as)=pa4delt(jl,jk,isoa_as)+                            &
+                                         pbfract2(jl,jk,5)*zanli(jl,jk,2)*pttn(jl,jk,isoa_ks)*1.E12_dp
 
                     ! Mass from 2 to 4: 
  
@@ -4469,6 +4541,8 @@ END SUBROUTINE m7_concoag
                                          pbfract2(jl,jk,3)*zbcmass
                     pa4delt(jl,jk,ioccs)=pa4delt(jl,jk,ioccs)+                                & 
                                          pbfract2(jl,jk,3)*zocmass
+                    IF (lscond_org) pa4delt(jl,jk,isoa_cs)=pa4delt(jl,jk,isoa_cs)+                            &
+                                         pbfract2(jl,jk,3)*zanli(jl,jk,2)*pttn(jl,jk,isoa_ks)*1.E12_dp
 
                     ! Mass from 2 to 4 due to coag. with 7: 
  
@@ -4477,7 +4551,8 @@ END SUBROUTINE m7_concoag
                                          pbfract2(jl,jk,6)*zbcmass
                     pa4delt(jl,jk,ioccs)=pa4delt(jl,jk,ioccs)+                                & 
                                          pbfract2(jl,jk,6)*zocmass
-
+                    IF (lscond_org) pa4delt(jl,jk,isoa_cs)=pa4delt(jl,jk,isoa_cs)+                            &
+                                         pbfract2(jl,jk,6)*zanli(jl,jk,2)*pttn(jl,jk,isoa_ks)*1.E12_dp
  
                     IF (nsoa == 1) THEN
                        DO jm=1,nsoaspec
@@ -4517,6 +4592,8 @@ END SUBROUTINE m7_concoag
                                          pbfract2(jl,jk,4)*zbcmass
                     pa4delt(jl,jk,iocks)=pa4delt(jl,jk,iocks)+                                &
                                          pbfract2(jl,jk,4)*zocmass
+                    IF (lscond_org) pa4delt(jl,jk,isoa_ks)=pa4delt(jl,jk,isoa_ks)+                            &
+                                         pbfract2(jl,jk,4)*zanli(jl,jk,2)*pttn(jl,jk,isoa_ks)*1.E12_dp
  
                     !>>dod soa
                     IF (nsoa == 1) THEN
@@ -4534,6 +4611,7 @@ END SUBROUTINE m7_concoag
                        END DO
                     END IF
                     !<<dod
+                    
                  END IF             !---end IF jclass==1 / ELSIF jclass==2
               END IF             !---end IF pa < zmin_coag .AND. pb < zmin_coag / ELSE
            END IF            !---end IF sufficient particles
@@ -4576,6 +4654,10 @@ END SUBROUTINE m7_concoag
      IF (jm > 0) paerml(1:kproma,:,jm)=paerml(1:kproma,:,jm)+pa4delt(1:kproma,:,jm) 
      jm = speclist(id_du)%iaerocomp(jclass)    !!mgs!!   im7table(jclass,id_du)
      IF (jm > 0) paerml(1:kproma,:,jm)=paerml(1:kproma,:,jm)+pa4delt(1:kproma,:,jm) 
+     IF (lscond_org) THEN
+        jm = speclist(id_soa)%iaerocomp(jclass)
+        IF (jm > 0 .AND. jclass /= inucs) paerml(1:kproma,:,jm)=paerml(1:kproma,:,jm)+pa4delt(1:kproma,:,jm)
+     END IF
      
      IF (nsoa == 1) THEN
         DO jm=1,nsoaspec

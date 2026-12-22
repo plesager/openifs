@@ -77,6 +77,7 @@ MODULE mo_ham_species
   INTEGER, PUBLIC :: id_so4,                  & ! Sulphate (aerosol)
                      id_bc,                   & ! Black carbon
                      id_oc,                   & ! Organic carbon 
+                     id_soa,                  & ! SOA
                      id_ss,                   & ! Sea Salt
                      id_du,                   & ! Dust
                      id_wat                     ! Aerosol water
@@ -128,7 +129,7 @@ MODULE mo_ham_species
   SUBROUTINE ham_species
 
   !---inherited types, data and functions
-  USE mo_ham,             ONLY: nham_subm, HAM_SALSA, HAM_M7
+  USE mo_ham,             ONLY: nham_subm, HAM_SALSA, HAM_M7, lscond_org
   USE mo_submodel,        ONLY: lham
   USE mo_tracdef,         ONLY: GAS, AEROSOL, GAS_OR_AEROSOL, itrprog, itrpresc, itrnone
   USE mo_species,         ONLY: new_species
@@ -431,7 +432,28 @@ MODULE mo_ham_species
                       ldrydep      = .FALSE.,             &
                       lwetdep      = .FALSE.,             &   
                       idx          = id_wat                  )
-
+                      
+                      
+     !--------- 14. SOA
+     !
+     IF (lscond_org) THEN
+        CALL new_species(nphase       = AEROSOL,             &
+                      longname     = 'Secondary organic aerosol',    &
+                      shortname    = 'SOA',                &
+                      units        = 'kg kg-1',           &
+                      mw           = 180._dp,             &
+                      tsubmname   = 'HAM',                &
+                      itrtype      = itrprog,             &
+                      density      = 1300._dp,            &
+                      iaerorad     = iradoc,              &
+                      lwatsol      = .TRUE.,              &  
+                      kappa        = 0.1_dp,             &
+                      ldrydep      = .TRUE.,              &
+                      lwetdep      = .TRUE.,              &   
+                      idx          = id_soa                   )
+     ELSE
+        id_soa = 0
+     END IF
 
      !--------- end of basic model aerosol phase species
   END IF

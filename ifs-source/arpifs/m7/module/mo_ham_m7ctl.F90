@@ -98,7 +98,8 @@ MODULE mo_ham_m7ctl
                                     ! nonucl = 0 off
                                     !        = 1 Activation nucleation, Kulmala et al., ACP 2006
                                     !        = 2 Activation nucleation, Laakso et al., ACP 2004
-  
+                                    !        = 3 Organic nucleation, Bergman et al. 2022
+
   LOGICAL :: lnucl_stat = .FALSE.   ! Sample the cloud-free volume as function of T, RH, [H2SO4(g)],
                                     ! H2SO4 condensation sink, and ionization rate (memory intensive)
 
@@ -141,6 +142,7 @@ MODULE mo_ham_m7ctl
                              ibcki,                  &
                              iocks,  iocas,  ioccs,  &
                              iocki,                  &
+                             isoans, isoaks,  isoaas,  isoacs,  isoaki,  &
                                      issas,  isscs,  &
                                      iduas,  iducs,  &
                                      iduai,  iduci
