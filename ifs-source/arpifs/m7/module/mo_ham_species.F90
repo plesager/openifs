@@ -129,7 +129,7 @@ MODULE mo_ham_species
   SUBROUTINE ham_species
 
   !---inherited types, data and functions
-  USE mo_ham,             ONLY: nham_subm, HAM_SALSA, HAM_M7
+  USE mo_ham,             ONLY: nham_subm, HAM_SALSA, HAM_M7, lscond_org
   USE mo_submodel,        ONLY: lham
   USE mo_tracdef,         ONLY: GAS, AEROSOL, GAS_OR_AEROSOL, itrprog, itrpresc, itrnone
   USE mo_species,         ONLY: new_species
@@ -436,7 +436,8 @@ MODULE mo_ham_species
                       
      !--------- 14. SOA
      !
-     CALL new_species(nphase       = AEROSOL,             &
+     IF (lscond_org) THEN
+        CALL new_species(nphase       = AEROSOL,             &
                       longname     = 'Secondary organic aerosol',    &
                       shortname    = 'SOA',                &
                       units        = 'kg kg-1',           &
@@ -450,7 +451,9 @@ MODULE mo_ham_species
                       ldrydep      = .TRUE.,              &
                       lwetdep      = .TRUE.,              &   
                       idx          = id_soa                   )
-
+     ELSE
+        id_soa = 0
+     END IF
 
      !--------- end of basic model aerosol phase species
   END IF

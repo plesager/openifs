@@ -153,6 +153,7 @@ lscond_org = LHAMSOA
 
 ! Organic nucleation scheme
 nonucl = YRM7CTL%NONUCL
+IF (nonucl == 3 .AND. .NOT. lscond_org) CALL ABOR1(' hamm7_init: NONUCL=3 requires LHAMSOA=true')
 WRITE(NULOUT,*) 'nonucl = ', nonucl
 
 IF (LHOOK) CALL DR_HOOK('HAMM7_INIT',0,ZHOOK_HANDLE)

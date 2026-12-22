@@ -175,7 +175,7 @@ MODULE mo_ham_m7_trac
 
   SUBROUTINE ham_m7_set_idt
 
-  USE mo_ham,           ONLY: aerocomp, aerowater, sizeclass
+  USE mo_ham,           ONLY: aerocomp, aerowater, sizeclass, lscond_org
   USE mo_ham_m7ctl,     ONLY: inucs,  iaits,  iaccs,  icoas,   &
                               iaiti,  iacci,  icoai,           &
                               iso4ns, iso4ks, iso4as, iso4cs,  &
@@ -226,11 +226,13 @@ MODULE mo_ham_m7_trac
        idt_mwaas = aerowater(iaccs)%idt
        idt_mwacs = aerowater(icoas)%idt
    
-       idt_msoans = aerocomp(isoans)%idt
-       idt_msoaks = aerocomp(isoaks)%idt
-       idt_msoaas = aerocomp(isoaas)%idt
-       idt_msoacs = aerocomp(isoacs)%idt
-       idt_msoaki = aerocomp(isoaki)%idt
+       IF (lscond_org) THEN
+           idt_msoans = aerocomp(isoans)%idt
+           idt_msoaks = aerocomp(isoaks)%idt
+           idt_msoaas = aerocomp(isoaas)%idt
+           idt_msoacs = aerocomp(isoacs)%idt
+           idt_msoaki = aerocomp(isoaki)%idt
+       END IF
 
 END SUBROUTINE ham_m7_set_idt 
 

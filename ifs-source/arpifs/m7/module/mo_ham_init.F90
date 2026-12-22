@@ -717,7 +717,7 @@ MODULE mo_ham_init
                                           id_du,  &
                                           id_wat
     USE mo_ham,                     ONLY: aerocomp, aerowater, naerocomp,        &
-                                          new_aerocomp
+                                          new_aerocomp, lscond_org
     USE mo_ham_m7ctl,               ONLY: inucs, iaits, iaccs, icoas,          &
                                           iaiti, iacci, icoai,                 &
                                           iso4ns, iso4ks, iso4as, iso4cs,      &
@@ -779,20 +779,24 @@ MODULE mo_ham_init
     speclist(id_oc)%iaerocomp(icoas) = ioccs
     speclist(id_oc)%iaerocomp(iaiti) = iocki
     
-    !---SOA in nucleation, aitken, accumulation and coarse soluble and aitken insoluble modes
-    isoans = new_aerocomp(inucs, id_soa)
-    isoaks = new_aerocomp(iaits, id_soa)
-    isoaas = new_aerocomp(iaccs, id_soa)
-    isoacs = new_aerocomp(icoas, id_soa)
-    isoaki = new_aerocomp(iaiti, id_soa)
-
-    IF (.NOT. ALLOCATED(speclist(id_soa)%iaerocomp)) ALLOCATE(speclist(id_soa)%iaerocomp(nclass))
-    speclist(id_soa)%iaerocomp(:)     = 0
-    speclist(id_soa)%iaerocomp(inucs) = isoans
-    speclist(id_soa)%iaerocomp(iaits) = isoaks
-    speclist(id_soa)%iaerocomp(iaccs) = isoaas
-    speclist(id_soa)%iaerocomp(icoas) = isoacs
-    speclist(id_soa)%iaerocomp(iaiti) = isoaki
+    IF (lscond_org) THEN
+        !---SOA in nucleation, aitken, accumulation and coarse soluble and aitken insoluble modes
+        isoans = new_aerocomp(inucs, id_soa)
+        isoaks = new_aerocomp(iaits, id_soa)
+        isoaas = new_aerocomp(iaccs, id_soa)
+        isoacs = new_aerocomp(icoas, id_soa)
+        isoaki = new_aerocomp(iaiti, id_soa)
+    
+        IF (.NOT. ALLOCATED(speclist(id_soa)%iaerocomp)) ALLOCATE(speclist(id_soa)%iaerocomp(nclass))
+        speclist(id_soa)%iaerocomp(:)     = 0
+        speclist(id_soa)%iaerocomp(inucs) = isoans
+        speclist(id_soa)%iaerocomp(iaits) = isoaks
+        speclist(id_soa)%iaerocomp(iaccs) = isoaas
+        speclist(id_soa)%iaerocomp(icoas) = isoacs
+        speclist(id_soa)%iaerocomp(iaiti) = isoaki
+    ELSE
+       isoans = 0; isoaks = 0; isoaas = 0; isoacs = 0; isoaki = 0
+    END IF
 
     !---sea salt in accumulation and coarse soluble modes
     issas = new_aerocomp(iaccs, id_ss)
