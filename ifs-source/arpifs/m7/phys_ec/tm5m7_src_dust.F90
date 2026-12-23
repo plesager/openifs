@@ -97,6 +97,8 @@ USE YOEPHY   , ONLY : TEPHY
 USE YOEAERMAP, ONLY : TEAERMAP
 USE YOEAERSRC, ONLY : TEAERSRC
 
+IMPLICIT NONE
+
 !------------------------------------------------------------------------------!
 !             0.6 ARGUMENTS TEGEN                                              !
 !                                                                              !
