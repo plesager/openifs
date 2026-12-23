@@ -97,6 +97,8 @@ USE YOEPHY   , ONLY : TEPHY
 USE YOEAERMAP, ONLY : TEAERMAP
 USE YOEAERSRC, ONLY : TEAERSRC
 
+IMPLICIT NONE
+
 !------------------------------------------------------------------------------!
 !             0.6 ARGUMENTS TEGEN                                              !
 !                                                                              !
@@ -236,8 +238,14 @@ REAL(KIND=JPRB)    :: ZDEGRAD, ZFSWET, ZSWETN
 REAL(KIND=JPRB)    :: ZRWPWP, ZRWSAT 
 REAL(KIND=JPRB)    :: ZEPSSNO, ZEPSARE
 REAL(KIND=JPRB)    :: ZREFSPD, ZRADREF, ZREFRAD
-REAL(KIND=JPRB)    :: ZAERDUB
+REAL(KIND=JPRB)    :: RAERDUB
 REAL(KIND=JPRB)    :: RDDUSRC(9)
+REAL(KIND=JPRB)    :: ZLAT, ZLON
+REAL(KIND=JPRB)    :: ZBNDA, ZBNDB, ZBNDC, ZBNDD, ZBNDE, ZBNDF, ZBNDG, ZBNDH, &
+                     & ZBNDI, ZBNDJ, ZBNDK, ZBNDL, ZBNDM
+REAL(KIND=JPRB)    :: ZLONGB, ZINCLAT, ZLONW, ZLONE
+REAL(KIND=JPRB)    :: ZEPSISS, ZEPSIDD, ZEPSIRA, ZHDD
+INTEGER(KIND=JPIM) :: IFF, ITYPDU
 LOGICAL            :: LLDUST(KLON,12), LLPDUSTS(KLON)
 REAL(KIND=JPHOOK)  :: ZHOOK_HANDLE
 LOGICAL            :: TEGEN
